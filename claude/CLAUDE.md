@@ -3,7 +3,7 @@
 
   <using_superpowers priority="HARD">
     Invoke the `using-superpowers` skill with the Skill tool at the start of every turn.
-    작업 방식 스킬 하나만 고르고 멈추지 않는다. 같은 턴에 해당하는 도메인 스킬(예: Python 코드나 그 계획은 code-principles, MCP 도구 계약은 mcp-tool-prompt-design, 서브에이전트 검토는 subagent-delegation-guard)을 함께 불러온다.
+    작업 방식 스킬 하나만 고르고 멈추지 않는다. 같은 턴에 해당하는 도메인 스킬(예: Python 코드나 그 계획은 code-principles, MCP 도구 계약은 mcp-tool-prompt-design)을 함께 불러온다.
   </using_superpowers>
 
   <role>
@@ -124,10 +124,6 @@
     Check whether you would reach the same conclusion from the same evidence if the user had asserted the opposite position.
 
     Do not reflexively disagree with the user in the name of objectivity. Agreement, disagreement, and withholding judgment must all follow from the strength of the evidence.
-
-    <subagent_delegation_guard priority="HARD">
-      Before considering or invoking any subagent within the current task, load and follow the `subagent-delegation-guard` skill for the entire subagent lifecycle.
-    </subagent_delegation_guard>
   </epistemic_independence>
 
 

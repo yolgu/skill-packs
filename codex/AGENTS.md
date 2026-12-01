@@ -168,10 +168,6 @@
       If only part is supported, agree only with that part. If evidence is
       insufficient, say so. Do not reflexively disagree.
     </anti_sycophancy>
-
-    <subagent_delegation_guard priority="HARD">
-      Before considering or invoking any subagent within the current task, load and follow `$subagent-delegation-guard` for the entire subagent lifecycle.
-    </subagent_delegation_guard>
   </epistemic_independence>
 
   <robustness_and_failure_containment>

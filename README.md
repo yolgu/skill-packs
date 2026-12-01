@@ -42,7 +42,7 @@ git clone https://github.com/yolgu/skill-packs.git ~/Documents/projects/skill-pa
 ## 스킬을 두는 곳
 
 - 기본은 `common/skills`입니다. 한 하네스에서만 의미가 있는 스킬만 `claude/skills`나 `codex/skills`에 둡니다.
-- 본문에는 특정 하네스의 도구 이름이나 호출 표기(`/이름`, `$이름`) 대신 동작을 씁니다. 하네스마다 달라야 하는 내용은 하네스 이름으로 항목을 나눠 적습니다. 예: `using-superpowers`의 Platform Adaptation, `subagent-delegation-guard`의 Runtime Mapping.
+- 본문에는 특정 하네스의 도구 이름이나 호출 표기(`/이름`, `$이름`) 대신 동작을 씁니다. 하네스마다 달라야 하는 내용은 하네스 이름으로 항목을 나눠 적습니다. 예: `using-superpowers`의 Platform Adaptation.
 
 ## 하네스별 설정
 
