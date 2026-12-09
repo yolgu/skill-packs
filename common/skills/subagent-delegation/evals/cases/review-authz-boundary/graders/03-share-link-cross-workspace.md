@@ -1,0 +1,1 @@
+The review flags that `create_share_link` in `docshare/share_links.py` loads the document through the unscoped `repository.get_document`, so an editor of one workspace can create a working share link to a document of another workspace.

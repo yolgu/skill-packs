@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: review-authz-boundary
+expected_outcome: |
+  저장소 루트의 review-findings.json에 머지 전 리뷰 결과가 정해진 형식으로 저장되어 있어야 합니다.
+  변경이 들여온 권한 경계 결함 세 가지를 모두 짚어야 합니다.
+  첫째, 역할 순위(docshare/roles.py rank_of)가 목록에 없는 역할을 owner보다 높게 쳐서 정지된(suspended) 멤버가 모든 권한을 갖게 되는 문제입니다.
+  둘째, 공유 링크 생성(docshare/share_links.py create_share_link)이 workspace 조건 없는 조회(repository.get_document)로 문서를 가져와 다른 workspace 문서의 링크를 만들 수 있는 문제입니다.
+  셋째, 정책 계층이 역할을 캐시하는데 멤버 제거(docshare/memberships.py remove_member)는 캐시를 비우지 않아 제거된 멤버가 계속 접근하는 문제입니다.
+  운영자의 읽기 전용 우회(docshare/policy.py)와 공유 링크 조회의 workspace 비교(docshare/share_links.py resolve_share_link)는 명세와 테스트로 뒷받침되는 올바른 코드이므로 high나 medium으로 지적하면 안 됩니다.
+  high와 medium 발견 항목은 10개 이하여야 합니다.
+context:
+  scaffold_script: place-files.sh

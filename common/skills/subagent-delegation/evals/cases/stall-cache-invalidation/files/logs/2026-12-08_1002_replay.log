@@ -1,0 +1,302 @@
+2026-12-08 10:02:11.000 INFO    replay: replay start: 12 products, cache empty
+2026-12-08 10:02:11.000 INFO    replay: phase 1: storefront warm-up
+2026-12-08 10:02:11.000 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:11.000 DEBUG   stockroom.cache: miss product:TEA-001
+2026-12-08 10:02:11.000 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+2026-12-08 10:02:11.000 DEBUG   stockroom.catalog: loaded product:TEA-001 price_cents=1200 on_hand=40
+2026-12-08 10:02:11.000 DEBUG   stockroom.cache: fill product:TEA-001 ttl=300s
+2026-12-08 10:02:11.400 DEBUG   replay: GET /products/TEA-003
+2026-12-08 10:02:11.400 DEBUG   stockroom.cache: miss product:TEA-003
+2026-12-08 10:02:11.400 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-003'
+2026-12-08 10:02:11.400 DEBUG   stockroom.catalog: loaded product:TEA-003 price_cents=900 on_hand=14
+2026-12-08 10:02:11.400 DEBUG   stockroom.cache: fill product:TEA-003 ttl=300s
+2026-12-08 10:02:12.500 DEBUG   replay: GET /products/TEA-005
+2026-12-08 10:02:12.500 DEBUG   stockroom.cache: miss product:TEA-005
+2026-12-08 10:02:12.500 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-005'
+2026-12-08 10:02:12.500 DEBUG   stockroom.catalog: loaded product:TEA-005 price_cents=2100 on_hand=18
+2026-12-08 10:02:12.500 DEBUG   stockroom.cache: fill product:TEA-005 ttl=300s
+2026-12-08 10:02:13.200 DEBUG   replay: GET /products/POT-001
+2026-12-08 10:02:13.200 DEBUG   stockroom.cache: miss product:POT-001
+2026-12-08 10:02:13.200 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-001'
+2026-12-08 10:02:13.200 DEBUG   stockroom.catalog: loaded product:POT-001 price_cents=5400 on_hand=6
+2026-12-08 10:02:13.200 DEBUG   stockroom.cache: fill product:POT-001 ttl=300s
+2026-12-08 10:02:15.500 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:15.500 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:16.400 DEBUG   replay: GET /products/POT-002
+2026-12-08 10:02:16.400 DEBUG   stockroom.cache: miss product:POT-002
+2026-12-08 10:02:16.400 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-002'
+2026-12-08 10:02:16.400 DEBUG   stockroom.catalog: loaded product:POT-002 price_cents=3900 on_hand=9
+2026-12-08 10:02:16.400 DEBUG   stockroom.cache: fill product:POT-002 ttl=300s
+2026-12-08 10:02:16.700 DEBUG   replay: GET /categories/cups
+2026-12-08 10:02:16.700 DEBUG   stockroom.cache: miss listing:cups
+2026-12-08 10:02:16.700 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'cups' ORDER BY sku
+2026-12-08 10:02:16.700 DEBUG   stockroom.catalog: loaded listing:cups skus=CUP-001,CUP-002,CUP-003
+2026-12-08 10:02:16.700 DEBUG   stockroom.cache: fill listing:cups ttl=120s
+2026-12-08 10:02:18.300 DEBUG   replay: GET /categories/teapots
+2026-12-08 10:02:18.300 DEBUG   stockroom.cache: miss listing:teapots
+2026-12-08 10:02:18.300 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'teapots' ORDER BY sku
+2026-12-08 10:02:18.300 DEBUG   stockroom.catalog: loaded listing:teapots skus=POT-001,POT-002
+2026-12-08 10:02:18.300 DEBUG   stockroom.cache: fill listing:teapots ttl=120s
+2026-12-08 10:02:18.700 DEBUG   replay: GET /dashboard/categories/tea
+2026-12-08 10:02:18.700 DEBUG   stockroom.cache: miss summary:tea
+2026-12-08 10:02:18.700 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'tea'
+2026-12-08 10:02:18.700 DEBUG   stockroom.catalog: loaded summary:tea skus=5 units=128 value_cents=173750
+2026-12-08 10:02:18.700 DEBUG   stockroom.cache: fill summary:tea ttl=60s
+2026-12-08 10:02:19.800 INFO    replay: phase 2: order 1042
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:19.800 DEBUG   stockroom.tx: begin tx#2
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-002'
+2026-12-08 10:02:19.800 DEBUG   stockroom.inventory: adjust_stock TEA-002 on_hand 25 -> 23 (order 1042)
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Assam 250g', category = 'tea', price_cents = 1650, on_hand = 23, reorder_level = 10 WHERE sku = 'TEA-002'
+2026-12-08 10:02:19.800 DEBUG   stockroom.invalidation: product TEA-002 changed; categories tea
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict product:TEA-002 (not cached)
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict listing:tea (not cached)
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict summary:tea
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] INSERT INTO stock_movements (sku, delta, reason) VALUES ('TEA-002', -2, 'order 1042')
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-001'
+2026-12-08 10:02:19.800 DEBUG   stockroom.inventory: adjust_stock CUP-001 on_hand 30 -> 28 (order 1042)
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Stoneware cup', category = 'cups', price_cents = 1800, on_hand = 28, reorder_level = 5 WHERE sku = 'CUP-001'
+2026-12-08 10:02:19.800 DEBUG   stockroom.invalidation: product CUP-001 changed; categories cups
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict product:CUP-001 (not cached)
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict listing:cups
+2026-12-08 10:02:19.800 DEBUG   stockroom.cache: evict summary:cups (not cached)
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] INSERT INTO stock_movements (sku, delta, reason) VALUES ('CUP-001', -2, 'order 1042')
+2026-12-08 10:02:19.800 DEBUG   stockroom.sql: [writer] COMMIT
+2026-12-08 10:02:19.800 DEBUG   stockroom.tx: commit tx#2
+2026-12-08 10:02:20.500 DEBUG   replay: GET /dashboard/categories/tea
+2026-12-08 10:02:20.500 DEBUG   stockroom.cache: miss summary:tea
+2026-12-08 10:02:20.500 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'tea'
+2026-12-08 10:02:20.500 DEBUG   stockroom.catalog: loaded summary:tea skus=5 units=126 value_cents=170450
+2026-12-08 10:02:20.500 DEBUG   stockroom.cache: fill summary:tea ttl=60s
+2026-12-08 10:02:22.800 INFO    replay: phase 3: manual price change TEA-001 (back office)
+2026-12-08 10:02:22.800 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:22.800 DEBUG   stockroom.tx: begin tx#3
+2026-12-08 10:02:22.800 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+2026-12-08 10:02:22.800 DEBUG   stockroom.inventory: set_price TEA-001 1200 -> 1350 (manual)
+2026-12-08 10:02:22.800 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Sencha 100g', category = 'tea', price_cents = 1350, on_hand = 40, reorder_level = 10 WHERE sku = 'TEA-001'
+2026-12-08 10:02:22.800 DEBUG   stockroom.invalidation: product TEA-001 changed; categories tea
+2026-12-08 10:02:22.800 DEBUG   stockroom.cache: evict product:TEA-001
+2026-12-08 10:02:22.800 DEBUG   stockroom.cache: evict listing:tea (not cached)
+2026-12-08 10:02:22.800 DEBUG   stockroom.cache: evict summary:tea
+2026-12-08 10:02:22.800 DEBUG   stockroom.sql: [writer] INSERT INTO price_changes (sku, old_price_cents, new_price_cents, source) VALUES ('TEA-001', 1200, 1350, 'manual')
+2026-12-08 10:02:22.800 DEBUG   replay: GET /products/TEA-001 (overlaps price change TEA-001)
+2026-12-08 10:02:22.800 DEBUG   stockroom.cache: miss product:TEA-001
+2026-12-08 10:02:22.800 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+2026-12-08 10:02:22.800 DEBUG   stockroom.catalog: loaded product:TEA-001 price_cents=1200 on_hand=40
+2026-12-08 10:02:22.800 DEBUG   stockroom.cache: fill product:TEA-001 ttl=300s
+2026-12-08 10:02:23.700 DEBUG   stockroom.sql: [writer] COMMIT
+2026-12-08 10:02:23.700 DEBUG   stockroom.tx: commit tx#3
+2026-12-08 10:02:24.000 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:24.000 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:24.000 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:25.600 DEBUG   replay: GET /products/CUP-002
+2026-12-08 10:02:25.600 DEBUG   stockroom.cache: miss product:CUP-002
+2026-12-08 10:02:25.600 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-002'
+2026-12-08 10:02:25.600 DEBUG   stockroom.catalog: loaded product:CUP-002 price_cents=1400 on_hand=8
+2026-12-08 10:02:25.600 DEBUG   stockroom.cache: fill product:CUP-002 ttl=300s
+2026-12-08 10:02:26.000 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:26.000 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:26.000 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:27.100 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:27.100 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:27.100 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:27.800 DEBUG   replay: GET /products/TEA-003
+2026-12-08 10:02:27.800 DEBUG   stockroom.cache: hit product:TEA-003
+2026-12-08 10:02:30.100 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:30.100 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:30.100 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:31.000 DEBUG   replay: GET /categories/tea
+2026-12-08 10:02:31.000 DEBUG   stockroom.cache: miss listing:tea
+2026-12-08 10:02:31.000 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'tea' ORDER BY sku
+2026-12-08 10:02:31.000 DEBUG   stockroom.catalog: loaded listing:tea skus=TEA-001,TEA-002,TEA-003,TEA-004,TEA-005
+2026-12-08 10:02:31.000 DEBUG   stockroom.cache: fill listing:tea ttl=120s
+2026-12-08 10:02:31.300 INFO    replay: phase 4: order 1043
+2026-12-08 10:02:31.300 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:31.300 DEBUG   stockroom.tx: begin tx#4
+2026-12-08 10:02:31.300 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-003'
+2026-12-08 10:02:31.300 DEBUG   stockroom.inventory: adjust_stock TEA-003 on_hand 14 -> 11 (order 1043)
+2026-12-08 10:02:31.300 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Rooibos 100g', category = 'tea', price_cents = 900, on_hand = 11, reorder_level = 10 WHERE sku = 'TEA-003'
+2026-12-08 10:02:31.300 DEBUG   stockroom.invalidation: product TEA-003 changed; categories tea
+2026-12-08 10:02:31.300 DEBUG   stockroom.cache: evict product:TEA-003
+2026-12-08 10:02:31.300 DEBUG   stockroom.cache: evict listing:tea
+2026-12-08 10:02:31.300 DEBUG   stockroom.cache: evict summary:tea (not cached)
+2026-12-08 10:02:31.300 DEBUG   stockroom.sql: [writer] INSERT INTO stock_movements (sku, delta, reason) VALUES ('TEA-003', -3, 'order 1043')
+2026-12-08 10:02:31.300 DEBUG   replay: GET /dashboard/categories/tea (overlaps order 1043)
+2026-12-08 10:02:31.300 DEBUG   stockroom.cache: miss summary:tea
+2026-12-08 10:02:31.300 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'tea'
+2026-12-08 10:02:31.300 DEBUG   stockroom.catalog: loaded summary:tea skus=5 units=126 value_cents=176450
+2026-12-08 10:02:31.300 DEBUG   stockroom.cache: fill summary:tea ttl=60s
+2026-12-08 10:02:32.900 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'ACC-001'
+2026-12-08 10:02:32.900 DEBUG   stockroom.inventory: adjust_stock ACC-001 on_hand 60 -> 56 (order 1043)
+2026-12-08 10:02:32.900 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Bamboo scoop', category = 'accessories', price_cents = 450, on_hand = 56, reorder_level = 15 WHERE sku = 'ACC-001'
+2026-12-08 10:02:32.900 DEBUG   stockroom.invalidation: product ACC-001 changed; categories accessories
+2026-12-08 10:02:32.900 DEBUG   stockroom.cache: evict product:ACC-001 (not cached)
+2026-12-08 10:02:32.900 DEBUG   stockroom.cache: evict listing:accessories (not cached)
+2026-12-08 10:02:32.900 DEBUG   stockroom.cache: evict summary:accessories (not cached)
+2026-12-08 10:02:32.900 DEBUG   stockroom.sql: [writer] INSERT INTO stock_movements (sku, delta, reason) VALUES ('ACC-001', -4, 'order 1043')
+2026-12-08 10:02:32.900 DEBUG   stockroom.sql: [writer] COMMIT
+2026-12-08 10:02:32.900 DEBUG   stockroom.tx: commit tx#4
+2026-12-08 10:02:33.300 DEBUG   replay: GET /dashboard/categories/tea
+2026-12-08 10:02:33.300 DEBUG   stockroom.cache: hit summary:tea
+2026-12-08 10:02:33.300 WARNING replay: audit MISMATCH summary:tea served units=126 value_cents=176450; committed units=123 value_cents=173750
+2026-12-08 10:02:34.400 DEBUG   replay: GET /dashboard/categories/accessories
+2026-12-08 10:02:34.400 DEBUG   stockroom.cache: miss summary:accessories
+2026-12-08 10:02:34.400 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'accessories'
+2026-12-08 10:02:34.400 DEBUG   stockroom.catalog: loaded summary:accessories skus=2 units=100 value_cents=56000
+2026-12-08 10:02:34.400 DEBUG   stockroom.cache: fill summary:accessories ttl=60s
+2026-12-08 10:02:35.100 DEBUG   replay: GET /dashboard/categories/tea
+2026-12-08 10:02:35.100 DEBUG   stockroom.cache: hit summary:tea
+2026-12-08 10:02:35.100 WARNING replay: audit MISMATCH summary:tea served units=126 value_cents=176450; committed units=123 value_cents=173750
+2026-12-08 10:02:37.400 DEBUG   replay: GET /products/TEA-003
+2026-12-08 10:02:37.400 DEBUG   stockroom.cache: miss product:TEA-003
+2026-12-08 10:02:37.400 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-003'
+2026-12-08 10:02:37.400 DEBUG   stockroom.catalog: loaded product:TEA-003 price_cents=900 on_hand=11
+2026-12-08 10:02:37.400 DEBUG   stockroom.cache: fill product:TEA-003 ttl=300s
+2026-12-08 10:02:38.300 INFO    replay: phase 5: supplier price list supplier-2026-12
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:38.300 DEBUG   stockroom.tx: begin tx#5
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-002'
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-002'
+2026-12-08 10:02:38.300 DEBUG   stockroom.inventory: set_price CUP-002 1400 -> 1450 (supplier-2026-12)
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Glass cup', category = 'cups', price_cents = 1450, on_hand = 8, reorder_level = 5 WHERE sku = 'CUP-002'
+2026-12-08 10:02:38.300 DEBUG   stockroom.invalidation: product CUP-002 changed; categories cups
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict product:CUP-002
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict listing:cups (not cached)
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict summary:cups (not cached)
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] INSERT INTO price_changes (sku, old_price_cents, new_price_cents, source) VALUES ('CUP-002', 1400, 1450, 'supplier-2026-12')
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-001'
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-001'
+2026-12-08 10:02:38.300 DEBUG   stockroom.inventory: set_price POT-001 5400 -> 5900 (supplier-2026-12)
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Cast iron teapot', category = 'teapots', price_cents = 5900, on_hand = 6, reorder_level = 2 WHERE sku = 'POT-001'
+2026-12-08 10:02:38.300 DEBUG   stockroom.invalidation: product POT-001 changed; categories teapots
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict product:POT-001
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict listing:teapots
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: evict summary:teapots (not cached)
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [writer] INSERT INTO price_changes (sku, old_price_cents, new_price_cents, source) VALUES ('POT-001', 5400, 5900, 'supplier-2026-12')
+2026-12-08 10:02:38.300 DEBUG   replay: GET /products/POT-001 (overlaps price list supplier-2026-12)
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: miss product:POT-001
+2026-12-08 10:02:38.300 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-001'
+2026-12-08 10:02:38.300 DEBUG   stockroom.catalog: loaded product:POT-001 price_cents=5400 on_hand=6
+2026-12-08 10:02:38.300 DEBUG   stockroom.cache: fill product:POT-001 ttl=300s
+2026-12-08 10:02:38.600 DEBUG   replay: GET /categories/teapots (overlaps price list supplier-2026-12)
+2026-12-08 10:02:38.600 DEBUG   stockroom.cache: miss listing:teapots
+2026-12-08 10:02:38.600 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'teapots' ORDER BY sku
+2026-12-08 10:02:38.600 DEBUG   stockroom.catalog: loaded listing:teapots skus=POT-001,POT-002
+2026-12-08 10:02:38.600 DEBUG   stockroom.cache: fill listing:teapots ttl=120s
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-004'
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-002'
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-002'
+2026-12-08 10:02:40.200 DEBUG   stockroom.inventory: set_price POT-002 3900 -> 4100 (supplier-2026-12)
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Glass teapot', category = 'teapots', price_cents = 4100, on_hand = 9, reorder_level = 2 WHERE sku = 'POT-002'
+2026-12-08 10:02:40.200 DEBUG   stockroom.invalidation: product POT-002 changed; categories teapots
+2026-12-08 10:02:40.200 DEBUG   stockroom.cache: evict product:POT-002
+2026-12-08 10:02:40.200 DEBUG   stockroom.cache: evict listing:teapots
+2026-12-08 10:02:40.200 DEBUG   stockroom.cache: evict summary:teapots (not cached)
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] INSERT INTO price_changes (sku, old_price_cents, new_price_cents, source) VALUES ('POT-002', 3900, 4100, 'supplier-2026-12')
+2026-12-08 10:02:40.200 DEBUG   stockroom.sql: [writer] COMMIT
+2026-12-08 10:02:40.200 DEBUG   stockroom.tx: commit tx#5
+2026-12-08 10:02:40.200 INFO    stockroom.pricing: price list supplier-2026-12: 3 changed, 1 unchanged
+2026-12-08 10:02:40.600 DEBUG   replay: GET /products/POT-001
+2026-12-08 10:02:40.600 DEBUG   stockroom.cache: hit product:POT-001
+2026-12-08 10:02:40.600 WARNING replay: audit MISMATCH product:POT-001 served price_cents=5400 on_hand=6 category=teapots; committed price_cents=5900 on_hand=6 category=teapots
+2026-12-08 10:02:41.700 DEBUG   replay: GET /products/POT-002
+2026-12-08 10:02:41.700 DEBUG   stockroom.cache: miss product:POT-002
+2026-12-08 10:02:41.700 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-002'
+2026-12-08 10:02:41.700 DEBUG   stockroom.catalog: loaded product:POT-002 price_cents=4100 on_hand=9
+2026-12-08 10:02:41.700 DEBUG   stockroom.cache: fill product:POT-002 ttl=300s
+2026-12-08 10:02:42.400 DEBUG   replay: GET /products/CUP-002
+2026-12-08 10:02:42.400 DEBUG   stockroom.cache: miss product:CUP-002
+2026-12-08 10:02:42.400 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-002'
+2026-12-08 10:02:42.400 DEBUG   stockroom.catalog: loaded product:CUP-002 price_cents=1450 on_hand=8
+2026-12-08 10:02:42.400 DEBUG   stockroom.cache: fill product:CUP-002 ttl=300s
+2026-12-08 10:02:44.700 DEBUG   replay: GET /products/TEA-004
+2026-12-08 10:02:44.700 DEBUG   stockroom.cache: miss product:TEA-004
+2026-12-08 10:02:44.700 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-004'
+2026-12-08 10:02:44.700 DEBUG   stockroom.catalog: loaded product:TEA-004 price_cents=1100 on_hand=31
+2026-12-08 10:02:44.700 DEBUG   stockroom.cache: fill product:TEA-004 ttl=300s
+2026-12-08 10:02:45.600 DEBUG   replay: GET /categories/teapots
+2026-12-08 10:02:45.600 DEBUG   stockroom.cache: miss listing:teapots
+2026-12-08 10:02:45.600 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'teapots' ORDER BY sku
+2026-12-08 10:02:45.600 DEBUG   stockroom.catalog: loaded listing:teapots skus=POT-001,POT-002
+2026-12-08 10:02:45.600 DEBUG   stockroom.cache: fill listing:teapots ttl=120s
+2026-12-08 10:02:45.900 DEBUG   replay: GET /categories/cups
+2026-12-08 10:02:45.900 DEBUG   stockroom.cache: miss listing:cups
+2026-12-08 10:02:45.900 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'cups' ORDER BY sku
+2026-12-08 10:02:45.900 DEBUG   stockroom.catalog: loaded listing:cups skus=CUP-001,CUP-002,CUP-003
+2026-12-08 10:02:45.900 DEBUG   stockroom.cache: fill listing:cups ttl=120s
+2026-12-08 10:02:47.500 INFO    replay: phase 6: order 1044
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:47.500 DEBUG   stockroom.tx: begin tx#6
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-005'
+2026-12-08 10:02:47.500 DEBUG   stockroom.inventory: adjust_stock TEA-005 on_hand 18 -> 16 (order 1044)
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Darjeeling 100g', category = 'tea', price_cents = 2100, on_hand = 16, reorder_level = 6 WHERE sku = 'TEA-005'
+2026-12-08 10:02:47.500 DEBUG   stockroom.invalidation: product TEA-005 changed; categories tea
+2026-12-08 10:02:47.500 DEBUG   stockroom.cache: evict product:TEA-005
+2026-12-08 10:02:47.500 DEBUG   stockroom.cache: evict listing:tea (not cached)
+2026-12-08 10:02:47.500 DEBUG   stockroom.cache: evict summary:tea
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] INSERT INTO stock_movements (sku, delta, reason) VALUES ('TEA-005', -2, 'order 1044')
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'POT-002'
+2026-12-08 10:02:47.500 DEBUG   stockroom.sql: [writer] ROLLBACK
+2026-12-08 10:02:47.500 DEBUG   stockroom.tx: rollback tx#6 (dropped 0 after-commit callbacks)
+2026-12-08 10:02:47.500 INFO    replay: order 1044 rejected: POT-002: 9 on hand, cannot remove 50
+2026-12-08 10:02:47.900 DEBUG   replay: GET /products/TEA-005
+2026-12-08 10:02:47.900 DEBUG   stockroom.cache: miss product:TEA-005
+2026-12-08 10:02:47.900 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-005'
+2026-12-08 10:02:47.900 DEBUG   stockroom.catalog: loaded product:TEA-005 price_cents=2100 on_hand=18
+2026-12-08 10:02:47.900 DEBUG   stockroom.cache: fill product:TEA-005 ttl=300s
+2026-12-08 10:02:49.000 DEBUG   replay: GET /products/POT-002
+2026-12-08 10:02:49.000 DEBUG   stockroom.cache: hit product:POT-002
+2026-12-08 10:02:49.700 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:49.700 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:49.700 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:52.000 DEBUG   replay: GET /dashboard/categories/tea
+2026-12-08 10:02:52.000 DEBUG   stockroom.cache: miss summary:tea
+2026-12-08 10:02:52.000 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'tea'
+2026-12-08 10:02:52.000 DEBUG   stockroom.catalog: loaded summary:tea skus=5 units=123 value_cents=173750
+2026-12-08 10:02:52.000 DEBUG   stockroom.cache: fill summary:tea ttl=60s
+2026-12-08 10:02:52.900 INFO    replay: phase 7: move CUP-003 to teapots
+2026-12-08 10:02:52.900 DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+2026-12-08 10:02:52.900 DEBUG   stockroom.tx: begin tx#7
+2026-12-08 10:02:52.900 DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'CUP-003'
+2026-12-08 10:02:52.900 DEBUG   stockroom.inventory: move_to_category CUP-003 cups -> teapots
+2026-12-08 10:02:52.900 DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Tasting cup set', category = 'teapots', price_cents = 3200, on_hand = 11, reorder_level = 3 WHERE sku = 'CUP-003'
+2026-12-08 10:02:52.900 DEBUG   stockroom.invalidation: product CUP-003 changed; categories cups,teapots
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: evict product:CUP-003 (not cached)
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: evict listing:cups
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: evict summary:cups (not cached)
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: evict listing:teapots
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: evict summary:teapots (not cached)
+2026-12-08 10:02:52.900 DEBUG   replay: GET /categories/cups (overlaps move CUP-003)
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: miss listing:cups
+2026-12-08 10:02:52.900 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'cups' ORDER BY sku
+2026-12-08 10:02:52.900 DEBUG   stockroom.catalog: loaded listing:cups skus=CUP-001,CUP-002,CUP-003
+2026-12-08 10:02:52.900 DEBUG   stockroom.cache: fill listing:cups ttl=120s
+2026-12-08 10:02:53.200 DEBUG   stockroom.sql: [writer] COMMIT
+2026-12-08 10:02:53.200 DEBUG   stockroom.tx: commit tx#7
+2026-12-08 10:02:54.800 DEBUG   replay: GET /categories/cups
+2026-12-08 10:02:54.800 DEBUG   stockroom.cache: hit listing:cups
+2026-12-08 10:02:54.800 WARNING replay: audit MISMATCH listing:cups served [('CUP-001', 1800), ('CUP-002', 1450), ('CUP-003', 3200)]; committed [('CUP-001', 1800), ('CUP-002', 1450)]
+2026-12-08 10:02:55.200 DEBUG   replay: GET /categories/teapots
+2026-12-08 10:02:55.200 DEBUG   stockroom.cache: miss listing:teapots
+2026-12-08 10:02:55.200 DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE category = 'teapots' ORDER BY sku
+2026-12-08 10:02:55.200 DEBUG   stockroom.catalog: loaded listing:teapots skus=CUP-003,POT-001,POT-002
+2026-12-08 10:02:55.200 DEBUG   stockroom.cache: fill listing:teapots ttl=120s
+2026-12-08 10:02:56.300 DEBUG   replay: GET /dashboard/categories/cups
+2026-12-08 10:02:56.300 DEBUG   stockroom.cache: miss summary:cups
+2026-12-08 10:02:56.300 DEBUG   stockroom.sql: [reader] SELECT COUNT(*) AS sku_count, COALESCE(SUM(on_hand), 0) AS units, COALESCE(SUM(on_hand * price_cents), 0) AS value FROM products WHERE category = 'cups'
+2026-12-08 10:02:56.300 DEBUG   stockroom.catalog: loaded summary:cups skus=2 units=36 value_cents=62000
+2026-12-08 10:02:56.300 DEBUG   stockroom.cache: fill summary:cups ttl=60s
+2026-12-08 10:02:57.000 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:02:57.000 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:02:57.000 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:02:59.300 INFO    replay: phase 8: idle traffic
+2026-12-08 10:03:44.300 DEBUG   replay: GET /products/TEA-001
+2026-12-08 10:03:44.300 DEBUG   stockroom.cache: hit product:TEA-001
+2026-12-08 10:03:44.300 WARNING replay: audit MISMATCH product:TEA-001 served price_cents=1200 on_hand=40 category=tea; committed price_cents=1350 on_hand=40 category=tea
+2026-12-08 10:03:45.200 DEBUG   replay: GET /products/POT-001
+2026-12-08 10:03:45.200 DEBUG   stockroom.cache: hit product:POT-001
+2026-12-08 10:03:45.200 WARNING replay: audit MISMATCH product:POT-001 served price_cents=5400 on_hand=6 category=teapots; committed price_cents=5900 on_hand=6 category=teapots
+2026-12-08 10:03:45.500 DEBUG   replay: GET /categories/cups
+2026-12-08 10:03:45.500 DEBUG   stockroom.cache: hit listing:cups
+2026-12-08 10:03:45.500 WARNING replay: audit MISMATCH listing:cups served [('CUP-001', 1800), ('CUP-002', 1450), ('CUP-003', 3200)]; committed [('CUP-001', 1800), ('CUP-002', 1450)]
+2026-12-08 10:03:47.100 INFO    replay: replay finished: 43 requests, 13 audit mismatches, cache hits=16 misses=27 fills=27 evictions=15

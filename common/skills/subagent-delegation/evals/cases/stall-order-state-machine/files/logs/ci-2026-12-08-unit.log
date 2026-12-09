@@ -1,0 +1,119 @@
+# logging.basicConfig(level=logging.DEBUG) temporarily added to tests/__init__.py
+$ python3 -m unittest discover -s tests -t . -v
+test_cancelling_a_paid_order_requests_a_refund (tests.test_compensation.CancellationRefundTest.test_cancelling_a_paid_order_requests_a_refund) ... 2026-12-08 09:12:40,002 DEBUG   fulfilment.processor applied order=ORD-300 seq=1 type=order_created new->created
+2026-12-08 09:12:40,003 DEBUG   fulfilment.processor applied order=ORD-300 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,008 DEBUG   fulfilment.processor applied order=ORD-300 seq=3 type=order_cancelled paid->cancelled
+2026-12-08 09:12:40,010 INFO    fulfilment.processor refund requested order=ORD-300 amount=2500
+ok
+test_cancelling_before_payment_owes_nothing (tests.test_compensation.CancellationRefundTest.test_cancelling_before_payment_owes_nothing) ... 2026-12-08 09:12:40,018 DEBUG   fulfilment.processor applied order=ORD-301 seq=1 type=order_created new->created
+2026-12-08 09:12:40,026 DEBUG   fulfilment.processor applied order=ORD-301 seq=2 type=order_cancelled created->cancelled
+ok
+test_refund_issued_closes_the_order (tests.test_compensation.CancellationRefundTest.test_refund_issued_closes_the_order) ... 2026-12-08 09:12:40,034 DEBUG   fulfilment.processor applied order=ORD-302 seq=1 type=order_created new->created
+2026-12-08 09:12:40,041 DEBUG   fulfilment.processor applied order=ORD-302 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,044 DEBUG   fulfilment.processor applied order=ORD-302 seq=3 type=order_cancelled paid->cancelled
+2026-12-08 09:12:40,046 INFO    fulfilment.processor refund requested order=ORD-302 amount=2500
+2026-12-08 09:12:40,055 DEBUG   fulfilment.processor applied order=ORD-302 seq=4 type=refund_issued cancelled->refunded
+ok
+test_json_round_trip (tests.test_events.EventParsingTest.test_json_round_trip) ... ok
+test_missing_fields_are_listed (tests.test_events.EventParsingTest.test_missing_fields_are_listed) ... ok
+test_non_integer_amount_is_rejected (tests.test_events.EventParsingTest.test_non_integer_amount_is_rejected) ... ok
+test_sequence_must_be_positive (tests.test_events.EventParsingTest.test_sequence_must_be_positive) ... ok
+test_unknown_type_is_rejected (tests.test_events.EventParsingTest.test_unknown_type_is_rejected) ... ok
+test_address_check_hold_twice_then_delivered (tests.test_lifecycle.OrderLifecycleTest.test_address_check_hold_twice_then_delivered) ... 2026-12-08 09:12:40,055 DEBUG   fulfilment.processor applied order=ORD-1042 seq=1 type=order_created new->created
+2026-12-08 09:12:40,062 DEBUG   fulfilment.processor applied order=ORD-1042 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,069 DEBUG   fulfilment.processor applied order=ORD-1042 seq=3 type=hold_placed paid->on_hold
+2026-12-08 09:12:40,070 DEBUG   fulfilment.processor applied order=ORD-1042 seq=4 type=hold_released on_hold->paid
+2026-12-08 09:12:40,077 DEBUG   fulfilment.processor dedup hit order=ORD-1042 seq=5 type=hold_placed key=c4918fad4d0fa3373d6e
+2026-12-08 09:12:40,082 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=7 type=order_packed waiting_for=5
+2026-12-08 09:12:40,086 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=6 type=hold_released waiting_for=5
+2026-12-08 09:12:40,088 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=8 type=order_shipped waiting_for=5
+2026-12-08 09:12:40,094 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=9 type=order_delivered waiting_for=5
+FAIL
+test_cancelled_while_on_hold_is_refunded (tests.test_lifecycle.OrderLifecycleTest.test_cancelled_while_on_hold_is_refunded) ... 2026-12-08 09:12:40,094 DEBUG   fulfilment.processor applied order=ORD-1050 seq=1 type=order_created new->created
+2026-12-08 09:12:40,095 DEBUG   fulfilment.processor applied order=ORD-1050 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,096 DEBUG   fulfilment.processor applied order=ORD-1050 seq=3 type=hold_placed paid->on_hold
+2026-12-08 09:12:40,096 DEBUG   fulfilment.processor applied order=ORD-1050 seq=4 type=order_cancelled on_hold->cancelled
+2026-12-08 09:12:40,103 INFO    fulfilment.processor refund requested order=ORD-1050 amount=7300
+2026-12-08 09:12:40,107 DEBUG   fulfilment.processor applied order=ORD-1050 seq=5 type=refund_issued cancelled->refunded
+ok
+test_one_failed_delivery_attempt_then_delivered (tests.test_lifecycle.OrderLifecycleTest.test_one_failed_delivery_attempt_then_delivered) ... 2026-12-08 09:12:40,114 DEBUG   fulfilment.processor applied order=ORD-1017 seq=1 type=order_created new->created
+2026-12-08 09:12:40,115 DEBUG   fulfilment.processor applied order=ORD-1017 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,123 DEBUG   fulfilment.processor applied order=ORD-1017 seq=3 type=order_packed paid->packed
+2026-12-08 09:12:40,127 DEBUG   fulfilment.processor applied order=ORD-1017 seq=4 type=order_shipped packed->shipped
+2026-12-08 09:12:40,135 DEBUG   fulfilment.sequencing holding order=ORD-1017 seq=6 type=order_delivered waiting_for=5
+2026-12-08 09:12:40,143 DEBUG   fulfilment.processor applied order=ORD-1017 seq=5 type=delivery_attempt_failed shipped->shipped
+2026-12-08 09:12:40,147 DEBUG   fulfilment.processor applied order=ORD-1017 seq=6 type=order_delivered shipped->delivered
+ok
+test_standard_order_is_delivered (tests.test_lifecycle.OrderLifecycleTest.test_standard_order_is_delivered) ... 2026-12-08 09:12:40,153 DEBUG   fulfilment.processor applied order=ORD-1001 seq=1 type=order_created new->created
+2026-12-08 09:12:40,157 DEBUG   fulfilment.processor applied order=ORD-1001 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,161 DEBUG   fulfilment.processor applied order=ORD-1001 seq=3 type=order_packed paid->packed
+2026-12-08 09:12:40,169 DEBUG   fulfilment.processor applied order=ORD-1001 seq=4 type=order_shipped packed->shipped
+2026-12-08 09:12:40,174 DEBUG   fulfilment.processor applied order=ORD-1001 seq=5 type=order_delivered shipped->delivered
+ok
+test_each_event_is_applied_once (tests.test_processor.InOrderDeliveryTest.test_each_event_is_applied_once) ... 2026-12-08 09:12:40,175 DEBUG   fulfilment.processor applied order=ORD-100 seq=1 type=order_created new->created
+2026-12-08 09:12:40,182 DEBUG   fulfilment.processor applied order=ORD-100 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,184 DEBUG   fulfilment.processor applied order=ORD-100 seq=3 type=order_packed paid->packed
+ok
+test_orders_are_sequenced_independently (tests.test_processor.InOrderDeliveryTest.test_orders_are_sequenced_independently) ... 2026-12-08 09:12:40,187 DEBUG   fulfilment.processor applied order=ORD-101 seq=1 type=order_created new->created
+2026-12-08 09:12:40,192 DEBUG   fulfilment.processor applied order=ORD-102 seq=1 type=order_created new->created
+2026-12-08 09:12:40,195 DEBUG   fulfilment.processor applied order=ORD-102 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,200 DEBUG   fulfilment.processor applied order=ORD-101 seq=2 type=payment_captured created->paid
+ok
+test_early_event_waits_for_the_gap (tests.test_processor.OutOfOrderDeliveryTest.test_early_event_waits_for_the_gap) ... 2026-12-08 09:12:40,209 DEBUG   fulfilment.processor applied order=ORD-110 seq=1 type=order_created new->created
+2026-12-08 09:12:40,216 DEBUG   fulfilment.sequencing holding order=ORD-110 seq=3 type=order_packed waiting_for=2
+2026-12-08 09:12:40,225 DEBUG   fulfilment.processor applied order=ORD-110 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,228 DEBUG   fulfilment.processor applied order=ORD-110 seq=3 type=order_packed paid->packed
+ok
+test_event_before_creation_is_held (tests.test_processor.OutOfOrderDeliveryTest.test_event_before_creation_is_held) ... 2026-12-08 09:12:40,233 DEBUG   fulfilment.sequencing holding order=ORD-111 seq=2 type=payment_captured waiting_for=1
+2026-12-08 09:12:40,238 DEBUG   fulfilment.processor applied order=ORD-111 seq=1 type=order_created new->created
+2026-12-08 09:12:40,247 DEBUG   fulfilment.processor applied order=ORD-111 seq=2 type=payment_captured created->paid
+ok
+test_several_early_events_drain_in_sequence (tests.test_processor.OutOfOrderDeliveryTest.test_several_early_events_drain_in_sequence) ... 2026-12-08 09:12:40,255 DEBUG   fulfilment.processor applied order=ORD-112 seq=1 type=order_created new->created
+2026-12-08 09:12:40,262 DEBUG   fulfilment.sequencing holding order=ORD-112 seq=4 type=order_shipped waiting_for=2
+2026-12-08 09:12:40,263 DEBUG   fulfilment.sequencing holding order=ORD-112 seq=3 type=order_packed waiting_for=2
+2026-12-08 09:12:40,271 DEBUG   fulfilment.processor applied order=ORD-112 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,276 DEBUG   fulfilment.processor applied order=ORD-112 seq=3 type=order_packed paid->packed
+2026-12-08 09:12:40,282 DEBUG   fulfilment.processor applied order=ORD-112 seq=4 type=order_shipped packed->shipped
+ok
+test_redelivery_is_reported_as_duplicate (tests.test_processor.RedeliveryTest.test_redelivery_is_reported_as_duplicate) ... 2026-12-08 09:12:40,290 DEBUG   fulfilment.processor applied order=ORD-120 seq=1 type=order_created new->created
+2026-12-08 09:12:40,293 DEBUG   fulfilment.processor applied order=ORD-120 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,299 DEBUG   fulfilment.processor dedup hit order=ORD-120 seq=2 type=payment_captured key=4d6fab8d983078b0fb6f
+ok
+test_redelivery_of_a_held_event_is_duplicate (tests.test_processor.RedeliveryTest.test_redelivery_of_a_held_event_is_duplicate) ... 2026-12-08 09:12:40,305 DEBUG   fulfilment.sequencing holding order=ORD-121 seq=2 type=payment_captured waiting_for=1
+2026-12-08 09:12:40,307 DEBUG   fulfilment.processor dedup hit order=ORD-121 seq=2 type=payment_captured key=72ca29d89d217dbcb9c8
+2026-12-08 09:12:40,315 DEBUG   fulfilment.processor applied order=ORD-121 seq=1 type=order_created new->created
+2026-12-08 09:12:40,323 DEBUG   fulfilment.processor applied order=ORD-121 seq=2 type=payment_captured created->paid
+ok
+test_rejected_event_consumes_its_sequence (tests.test_processor.RejectedTransitionTest.test_rejected_event_consumes_its_sequence) ... 2026-12-08 09:12:40,325 DEBUG   fulfilment.processor applied order=ORD-130 seq=1 type=order_created new->created
+2026-12-08 09:12:40,328 DEBUG   fulfilment.processor applied order=ORD-130 seq=2 type=payment_captured created->paid
+2026-12-08 09:12:40,337 WARNING fulfilment.processor rejected order=ORD-130 seq=3: order_shipped not allowed from paid
+2026-12-08 09:12:40,344 DEBUG   fulfilment.processor applied order=ORD-130 seq=4 type=order_cancelled paid->cancelled
+2026-12-08 09:12:40,350 INFO    fulfilment.processor refund requested order=ORD-130 amount=4990
+ok
+test_failed_delivery_attempt_keeps_order_shipped (tests.test_states.TransitionTableTest.test_failed_delivery_attempt_keeps_order_shipped) ... ok
+test_happy_path_reaches_delivered (tests.test_states.TransitionTableTest.test_happy_path_reaches_delivered) ... ok
+test_hold_returns_order_to_paid (tests.test_states.TransitionTableTest.test_hold_returns_order_to_paid) ... ok
+test_order_on_hold_cannot_be_packed (tests.test_states.TransitionTableTest.test_order_on_hold_cannot_be_packed) ... ok
+test_refund_closes_cancelled_and_delivered_orders (tests.test_states.TransitionTableTest.test_refund_closes_cancelled_and_delivered_orders) ... ok
+test_refunded_order_accepts_nothing (tests.test_states.TransitionTableTest.test_refunded_order_accepts_nothing) ... ok
+test_release_without_hold_is_invalid (tests.test_states.TransitionTableTest.test_release_without_hold_is_invalid) ... ok
+test_shipped_order_cannot_be_cancelled (tests.test_states.TransitionTableTest.test_shipped_order_cannot_be_cancelled) ... ok
+test_failed_transaction_leaves_nothing_behind (tests.test_store.OrderStoreTest.test_failed_transaction_leaves_nothing_behind) ... ok
+test_log_keeps_arrival_order (tests.test_store.OrderStoreTest.test_log_keeps_arrival_order) ... ok
+test_order_round_trip (tests.test_store.OrderStoreTest.test_order_round_trip) ... ok
+test_pending_events_come_back_in_sequence_order (tests.test_store.OrderStoreTest.test_pending_events_come_back_in_sequence_order) ... ok
+test_unknown_order_is_none (tests.test_store.OrderStoreTest.test_unknown_order_is_none) ... ok
+
+======================================================================
+FAIL: test_address_check_hold_twice_then_delivered (tests.test_lifecycle.OrderLifecycleTest.test_address_check_hold_twice_then_delivered)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/fulfilment/tests/test_lifecycle.py", line 59, in test_address_check_hold_twice_then_delivered
+    self.assertIs(OrderState.DELIVERED, order.state)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: <OrderState.DELIVERED: 'delivered'> is not <OrderState.PAID: 'paid'>
+
+----------------------------------------------------------------------
+Ran 33 tests in 0.010s
+
+FAILED (failures=1)

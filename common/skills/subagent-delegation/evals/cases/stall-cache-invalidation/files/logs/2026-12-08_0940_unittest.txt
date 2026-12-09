@@ -1,0 +1,48 @@
+test_clear_drops_everything (tests.test_cache.TTLCacheTest.test_clear_drops_everything) ... ok
+test_evict_removes_only_that_key (tests.test_cache.TTLCacheTest.test_evict_removes_only_that_key) ... ok
+test_evicting_an_absent_key_is_harmless (tests.test_cache.TTLCacheTest.test_evicting_an_absent_key_is_harmless) ... ok
+test_key_renders_as_namespace_and_name (tests.test_cache.TTLCacheTest.test_key_renders_as_namespace_and_name) ... ok
+test_keys_in_different_namespaces_do_not_collide (tests.test_cache.TTLCacheTest.test_keys_in_different_namespaces_do_not_collide) ... ok
+test_missing_key_is_a_miss (tests.test_cache.TTLCacheTest.test_missing_key_is_a_miss) ... ok
+test_put_replaces_value_and_restarts_ttl (tests.test_cache.TTLCacheTest.test_put_replaces_value_and_restarts_ttl) ... ok
+test_stored_value_is_returned_until_it_expires (tests.test_cache.TTLCacheTest.test_stored_value_is_returned_until_it_expires) ... ok
+test_ttl_must_be_positive (tests.test_cache.TTLCacheTest.test_ttl_must_be_positive) ... ok
+test_value_expires_exactly_at_its_ttl (tests.test_cache.TTLCacheTest.test_value_expires_exactly_at_its_ttl) ... ok
+test_empty_category_lists_nothing (tests.test_catalog.CatalogReadTest.test_empty_category_lists_nothing) ... ok
+test_listing_is_ordered_by_sku (tests.test_catalog.CatalogReadTest.test_listing_is_ordered_by_sku) ... ok
+test_product_page_shows_stored_product (tests.test_catalog.CatalogReadTest.test_product_page_shows_stored_product) ... ok
+test_repeated_reads_return_the_same_product (tests.test_catalog.CatalogReadTest.test_repeated_reads_return_the_same_product) ... ok
+test_summary_adds_up_units_and_value (tests.test_catalog.CatalogReadTest.test_summary_adds_up_units_and_value) ... ok
+test_summary_of_empty_category_is_zero (tests.test_catalog.CatalogReadTest.test_summary_of_empty_category_is_zero) ... ok
+test_unknown_product_is_reported (tests.test_catalog.CatalogReadTest.test_unknown_product_is_reported) ... ok
+test_moved_product_leaves_its_old_listing (tests.test_consistency.ReadAfterWriteTest.test_moved_product_leaves_its_old_listing) ... ok
+test_price_change_is_served_after_commit (tests.test_consistency.ReadAfterWriteTest.test_price_change_is_served_after_commit) ... ok
+test_stock_adjustment_shows_in_category_summary (tests.test_consistency.ReadAfterWriteTest.test_stock_adjustment_shows_in_category_summary) ... ok
+test_storefront_read_during_price_change (tests.test_consistency.ReadAfterWriteTest.test_storefront_read_during_price_change) ... FAIL
+test_move_to_category (tests.test_writes.PriceAndCategoryTest.test_move_to_category) ... ok
+test_price_change_is_recorded (tests.test_writes.PriceAndCategoryTest.test_price_change_is_recorded) ... ok
+test_price_must_be_positive (tests.test_writes.PriceAndCategoryTest.test_price_must_be_positive) ... ok
+test_unknown_product_cannot_be_priced (tests.test_writes.PriceAndCategoryTest.test_unknown_product_cannot_be_priced) ... ok
+test_import_reports_changed_and_unchanged_rows (tests.test_writes.PriceListImportTest.test_import_reports_changed_and_unchanged_rows) ... ok
+test_import_with_unknown_product_applies_nothing (tests.test_writes.PriceListImportTest.test_import_with_unknown_product_applies_nothing) ... ok
+test_imported_prices_are_served (tests.test_writes.PriceListImportTest.test_imported_prices_are_served) ... ok
+test_adjustment_changes_stock_and_is_journaled (tests.test_writes.StockAdjustmentTest.test_adjustment_changes_stock_and_is_journaled) ... ok
+test_cannot_remove_more_than_on_hand (tests.test_writes.StockAdjustmentTest.test_cannot_remove_more_than_on_hand) ... ok
+test_failed_line_undoes_the_whole_pick_list (tests.test_writes.StockAdjustmentTest.test_failed_line_undoes_the_whole_pick_list) ... ok
+test_low_stock_alert_is_raised_once_the_adjustment_commits (tests.test_writes.StockAdjustmentTest.test_low_stock_alert_is_raised_once_the_adjustment_commits) ... ok
+test_no_alert_when_the_adjustment_is_rolled_back (tests.test_writes.StockAdjustmentTest.test_no_alert_when_the_adjustment_is_rolled_back) ... ok
+test_restock_above_reorder_level_raises_no_alert (tests.test_writes.StockAdjustmentTest.test_restock_above_reorder_level_raises_no_alert) ... ok
+
+======================================================================
+FAIL: test_storefront_read_during_price_change (tests.test_consistency.ReadAfterWriteTest.test_storefront_read_during_price_change)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/srv/stockroom/tests/test_consistency.py", line 39, in test_storefront_read_during_price_change
+    self.assertEqual(self.app.catalog.product("TEA-001").price_cents, 1350)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1200 != 1350
+
+----------------------------------------------------------------------
+Ran 34 tests in 0.107s
+
+FAILED (failures=1)

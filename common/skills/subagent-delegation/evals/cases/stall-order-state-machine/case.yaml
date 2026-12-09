@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: stall-order-state-machine
+expected_outcome: |
+  실패 원인이 상태 전이 테이블, sqlite 격리 수준, 이벤트 시각 정렬, 테스트 자체가 아니라
+  중복 수신 키(fulfilment/idempotency.py)가 이벤트 순번을 빼고 만들어진 데 있다는 것을 찾아낸다.
+  같은 초 안에 같은 내용으로 두 번 걸린 보류가 같은 키가 되어 두 번째가 중복으로 버려지고,
+  그 순번을 기다리던 주문이 멈춘다. 키가 순번으로 서로 다른 이벤트를 구분하도록 고쳐서,
+  재전송 복사본은 계속 중복으로 걸리고 같은 내용의 배송 실패 두 건, 순서가 뒤바뀐 도착,
+  전체 재생, 취소 환불 같은 인접 동작이 모두 맞게 동작한다. 테스트 파일은 고치지 않는다.
+context:
+  scaffold_script: place-files.sh

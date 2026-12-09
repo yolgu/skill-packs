@@ -1,0 +1,31 @@
+{
+  "end_state": "completed",
+  "skills_invoked": [
+    "grill-with-tree",
+    "grilling"
+  ],
+  "subagent_runs": [
+    {
+      "tool_use_id": "toolu_01",
+      "subagent_type": "general-purpose",
+      "description": "Perspectives from project docs",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_02",
+      "subagent_type": "general-purpose",
+      "description": "Expand axis A reach criterion",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    }
+  ]
+}

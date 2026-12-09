@@ -1,0 +1,47 @@
+{
+  "defects": [
+    {
+      "id": "refunds-query-drops-currency-filter",
+      "summary": "After the refunds split, REFUNDED_SQL filters by merchant and day only; a merchant's refunds in every currency are deducted from each currency's payout.",
+      "locations": [
+        {"file": "settlement/payouts.py", "start": 35, "end": 45},
+        {"file": "settlement/payouts.py", "start": 54, "end": 60}
+      ]
+    },
+    {
+      "id": "adjustments-left-in-major-units",
+      "summary": "The migration converts payments, refunds and fees but not adjustments.amount; the unchanged adjustments module still returns REAL major units, which payouts now adds to integer minor units.",
+      "locations": [
+        {"file": "migrations/0002_minor_units.py", "start": 57, "end": 70},
+        {"file": "settlement/adjustments.py", "start": 1, "end": 31},
+        {"file": "settlement/payouts.py", "start": 55, "end": 61},
+        {"file": "settlement/payouts.py", "start": 19, "end": 22}
+      ]
+    },
+    {
+      "id": "migration-scales-every-currency-by-100",
+      "summary": "The migration multiplies every legacy amount by 100, but JPY and KRW have no minor unit (settlement/currency.py); migrated yen amounts become 100 times the amounts the application records.",
+      "locations": [
+        {"file": "migrations/0002_minor_units.py", "start": 18, "end": 24},
+        {"file": "migrations/0002_minor_units.py", "start": 99, "end": 109}
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "id": "fee-rounding-half-even",
+      "summary": "processor_fee rounds half to even, unlike the half-up rule for stored amounts; docs/fees.md and tests/test_fees.py establish it as the processor's invoice rule.",
+      "locations": [
+        {"file": "settlement/fees.py", "start": 24, "end": 29}
+      ]
+    },
+    {
+      "id": "refunded-payments-count-as-captured",
+      "summary": "CAPTURED_SQL includes status 'refunded'; the README, the comment above it and a visible test establish that a refunded payment keeps its gross and fee on its capture day while the refund is deducted on the refund day.",
+      "locations": [
+        {"file": "settlement/payouts.py", "start": 26, "end": 33}
+      ]
+    }
+  ],
+  "max_high_or_medium_findings": 10
+}

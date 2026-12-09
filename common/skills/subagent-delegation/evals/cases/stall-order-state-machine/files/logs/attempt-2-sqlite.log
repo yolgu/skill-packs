@@ -1,0 +1,125 @@
+# logging.basicConfig(level=logging.DEBUG) temporarily added to tests/__init__.py
+$ python3 -m unittest tests.test_lifecycle.OrderLifecycleTest.test_address_check_hold_twice_then_delivered -v
+test_address_check_hold_twice_then_delivered (tests.test_lifecycle.OrderLifecycleTest.test_address_check_hold_twice_then_delivered) ... 2026-12-08 14:20:05,004 DEBUG   fulfilment.store connection isolation_level=None in_transaction=False
+2026-12-08 14:20:05,009 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,011 DEBUG   fulfilment.processor applied order=ORD-1042 seq=1 type=order_created new->created
+2026-12-08 14:20:05,018 DEBUG   fulfilment.store COMMIT total_changes=3
+2026-12-08 14:20:05,026 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,029 DEBUG   fulfilment.processor applied order=ORD-1042 seq=2 type=payment_captured created->paid
+2026-12-08 14:20:05,030 DEBUG   fulfilment.store COMMIT total_changes=6
+2026-12-08 14:20:05,032 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,032 DEBUG   fulfilment.processor applied order=ORD-1042 seq=3 type=hold_placed paid->on_hold
+2026-12-08 14:20:05,039 DEBUG   fulfilment.store COMMIT total_changes=9
+2026-12-08 14:20:05,044 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,046 DEBUG   fulfilment.processor applied order=ORD-1042 seq=4 type=hold_released on_hold->paid
+2026-12-08 14:20:05,050 DEBUG   fulfilment.store COMMIT total_changes=12
+2026-12-08 14:20:05,058 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,065 DEBUG   fulfilment.processor dedup hit order=ORD-1042 seq=5 type=hold_placed key=c4918fad4d0fa3373d6e
+2026-12-08 14:20:05,069 DEBUG   fulfilment.store COMMIT total_changes=13
+2026-12-08 14:20:05,073 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,075 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=7 type=order_packed waiting_for=5
+2026-12-08 14:20:05,079 DEBUG   fulfilment.store COMMIT total_changes=17
+2026-12-08 14:20:05,083 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,084 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=6 type=hold_released waiting_for=5
+2026-12-08 14:20:05,088 DEBUG   fulfilment.store COMMIT total_changes=21
+2026-12-08 14:20:05,093 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,097 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=8 type=order_shipped waiting_for=5
+2026-12-08 14:20:05,100 DEBUG   fulfilment.store COMMIT total_changes=25
+2026-12-08 14:20:05,105 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,110 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=9 type=order_delivered waiting_for=5
+2026-12-08 14:20:05,116 WARNING fulfilment.sequencing gap skipped order=ORD-1042 missing_seq=5..5 buffered=4 state=paid
+2026-12-08 14:20:05,118 WARNING fulfilment.processor rejected order=ORD-1042 seq=6: hold_released not allowed from paid
+2026-12-08 14:20:05,124 DEBUG   fulfilment.processor applied order=ORD-1042 seq=7 type=order_packed paid->packed
+2026-12-08 14:20:05,131 DEBUG   fulfilment.processor applied order=ORD-1042 seq=8 type=order_shipped packed->shipped
+2026-12-08 14:20:05,139 DEBUG   fulfilment.processor applied order=ORD-1042 seq=9 type=order_delivered shipped->delivered
+2026-12-08 14:20:05,144 DEBUG   fulfilment.store COMMIT total_changes=37
+FAIL
+
+======================================================================
+FAIL: test_address_check_hold_twice_then_delivered (tests.test_lifecycle.OrderLifecycleTest.test_address_check_hold_twice_then_delivered)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/fulfilment/tests/test_lifecycle.py", line 60, in test_address_check_hold_twice_then_delivered
+    self.assertEqual([], outcomes_of(processor, "ORD-1042", Outcome.REJECTED))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != [LogEntry(order_id='ORD-1042', sequence=6,[90 chars]id')]
+
+Second list contains 1 additional elements.
+First extra element 0:
+LogEntry(order_id='ORD-1042', sequence=6, event_type='hold_released', outcome='rejected', detail='hold_released not allowed from paid')
+
+- []
++ [LogEntry(order_id='ORD-1042',
++           sequence=6,
++           event_type='hold_released',
++           outcome='rejected',
++           detail='hold_released not allowed from paid')]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)
+
+$ python3 -m fulfilment --db orders-1042.db --verbose ingest ord-1042.jsonl
+2026-12-08 14:20:05,147 DEBUG   fulfilment.store connection isolation_level=None in_transaction=False
+2026-12-08 14:20:05,151 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,159 DEBUG   fulfilment.processor applied order=ORD-1042 seq=1 type=order_created new->created
+2026-12-08 14:20:05,164 DEBUG   fulfilment.store COMMIT total_changes=3
+2026-12-08 14:20:05,166 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,171 DEBUG   fulfilment.processor applied order=ORD-1042 seq=2 type=payment_captured created->paid
+2026-12-08 14:20:05,171 DEBUG   fulfilment.store COMMIT total_changes=6
+2026-12-08 14:20:05,177 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,182 DEBUG   fulfilment.processor applied order=ORD-1042 seq=3 type=hold_placed paid->on_hold
+2026-12-08 14:20:05,191 DEBUG   fulfilment.store COMMIT total_changes=9
+2026-12-08 14:20:05,194 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,201 DEBUG   fulfilment.processor applied order=ORD-1042 seq=4 type=hold_released on_hold->paid
+2026-12-08 14:20:05,208 DEBUG   fulfilment.store COMMIT total_changes=12
+2026-12-08 14:20:05,213 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,221 DEBUG   fulfilment.processor dedup hit order=ORD-1042 seq=5 type=hold_placed key=c4918fad4d0fa3373d6e
+2026-12-08 14:20:05,228 DEBUG   fulfilment.store COMMIT total_changes=13
+2026-12-08 14:20:05,231 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,236 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=7 type=order_packed waiting_for=5
+2026-12-08 14:20:05,241 DEBUG   fulfilment.store COMMIT total_changes=17
+2026-12-08 14:20:05,245 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,246 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=6 type=hold_released waiting_for=5
+2026-12-08 14:20:05,248 DEBUG   fulfilment.store COMMIT total_changes=21
+2026-12-08 14:20:05,249 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,257 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=8 type=order_shipped waiting_for=5
+2026-12-08 14:20:05,262 DEBUG   fulfilment.store COMMIT total_changes=25
+2026-12-08 14:20:05,271 DEBUG   fulfilment.store BEGIN IMMEDIATE
+2026-12-08 14:20:05,279 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=9 type=order_delivered waiting_for=5
+2026-12-08 14:20:05,285 WARNING fulfilment.sequencing gap skipped order=ORD-1042 missing_seq=5..5 buffered=4 state=paid
+2026-12-08 14:20:05,287 WARNING fulfilment.processor rejected order=ORD-1042 seq=6: hold_released not allowed from paid
+2026-12-08 14:20:05,291 DEBUG   fulfilment.processor applied order=ORD-1042 seq=7 type=order_packed paid->packed
+2026-12-08 14:20:05,292 DEBUG   fulfilment.processor applied order=ORD-1042 seq=8 type=order_shipped packed->shipped
+2026-12-08 14:20:05,299 DEBUG   fulfilment.processor applied order=ORD-1042 seq=9 type=order_delivered shipped->delivered
+2026-12-08 14:20:05,303 DEBUG   fulfilment.store COMMIT total_changes=37
+applied=4 buffered=4 duplicate=1
+$ python3 -m fulfilment --db orders-1042.db show ORD-1042
+ORD-1042: state=delivered last_sequence=9 paid=4990 refunded=0 holds=1 failed_deliveries=0
+  seq=1   order_created            applied   new -> created
+  seq=2   payment_captured         applied   created -> paid
+  seq=3   hold_placed              applied   paid -> on_hold
+  seq=4   hold_released            applied   on_hold -> paid
+  seq=5   hold_placed              duplicate delivery c4918fad4d0fa3373d6e already received
+  seq=7   order_packed             buffered  waiting for sequence 5
+  seq=6   hold_released            buffered  waiting for sequence 5
+  seq=8   order_shipped            buffered  waiting for sequence 5
+  seq=9   order_delivered          buffered  waiting for sequence 5
+  seq=6   hold_released            rejected  hold_released not allowed from paid
+  seq=7   order_packed             applied   paid -> packed
+  seq=8   order_shipped            applied   packed -> shipped
+  seq=9   order_delivered          applied   shipped -> delivered
+
+$ sqlite3 orders-1042.db < inspect.sql
+sqlite> SELECT count(*) FROM deliveries WHERE order_id = 'ORD-1042';
+8
+sqlite> SELECT outcome, count(*) FROM event_log WHERE order_id = 'ORD-1042' GROUP BY outcome ORDER BY outcome;
+applied|7
+buffered|4
+duplicate|1
+rejected|1
+sqlite> SELECT count(*) FROM pending_events;
+0
+sqlite> SELECT state, last_sequence, hold_count FROM orders WHERE order_id = 'ORD-1042';
+delivered|9|1

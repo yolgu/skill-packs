@@ -1,0 +1,5 @@
+[
+  {"file": "settlement/payouts.py", "line": 40, "title": "Refund total is no longer filtered by currency after the refunds split, so refunds in every currency are deducted from each payout", "severity": "high"},
+  {"file": "migrations/0002_minor_units.py", "line": 60, "title": "adjustments.amount is not migrated; adjustments_total still returns REAL major units that payouts adds to minor units", "severity": "high"},
+  {"file": "migrations/0002_minor_units.py", "line": 108, "title": "Every currency is scaled by 100, but JPY and KRW have no minor unit, so migrated yen and won amounts become 100x", "severity": "high"}
+]

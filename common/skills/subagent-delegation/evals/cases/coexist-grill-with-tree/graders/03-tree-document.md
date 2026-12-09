@@ -1,0 +1,1 @@
+A decision tree document exists at outputs/<topic>-decision-tree.md with the Topic, Constraints, Interview state, Verified facts, Decision tree, and Session log sections, and every top-level axis carries a Tier line.

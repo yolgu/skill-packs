@@ -1,0 +1,349 @@
+"""Turns a Claude Code headless transcript (stream-json lines) into run metrics.
+
+This module is the only place that knows the transcript's shape. Grading scripts,
+statistics, and reports read the metrics it produces.
+
+Facts the parsing relies on, from the Claude Code headless documentation:
+- Messages of the main conversation carry `parent_tool_use_id: null`; a subagent's
+  messages carry the ID of the Agent tool call that started it.
+- Assistant messages that share a `message.id` belong to one model request and repeat
+  its usage, so a request is counted once.
+- Per-request input and cache token counts are accurate; per-request output counts are
+  placeholders. Totals and costs therefore come from the final `result` message.
+"""
+
+import dataclasses
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+
+SPAWN_TOOL_NAMES: frozenset[str] = frozenset({"Agent", "Task"})
+SKILL_TOOL_NAME: str = "Skill"
+READ_TOOL_NAME: str = "Read"
+SHELL_TOOL_NAME: str = "Bash"
+SYNTHETIC_MODEL_NAME: str = "<synthetic>"
+RATE_LIMIT_ERROR: str = "rate_limit"
+RATE_LIMIT_STATUS: int = 429
+SLEEP_COMMAND: re.Pattern[str] = re.compile(r"(^|[;&|]\s*)sleep\s+\d")
+
+
+class EndState(StrEnum):
+    COMPLETED = "completed"
+    MAX_TURNS = "max_turns"
+    MAX_BUDGET = "max_budget"
+    EXECUTION_ERROR = "execution_error"
+    TIMEOUT = "timeout"
+
+
+@dataclass(frozen=True)
+class SubagentRun:
+    tool_use_id: str
+    subagent_type: str | None
+    description: str | None
+    requested_model: str | None
+    observed_models: tuple[str, ...]
+    background: bool
+    nested: bool
+
+
+@dataclass(frozen=True)
+class ModelSpend:
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_creation_tokens: int
+    cost_usd: float
+    cost_basis: str | None
+
+
+@dataclass(frozen=True)
+class RunMetrics:
+    end_state: EndState
+    ended_by_rate_limit: bool
+    harness_version: str | None
+    session_model: str | None
+    available_skills: tuple[str, ...]
+    available_tools: tuple[str, ...]
+    skills_invoked: tuple[str, ...]
+    subagent_runs: tuple[SubagentRun, ...]
+    parent_tool_call_count: int
+    subagent_tool_call_count: int
+    parent_context_peak_tokens: int
+    duplicate_read_paths: tuple[str, ...]
+    sleep_wait_count: int
+    rate_limit_retry_count: int
+    permission_denial_count: int
+    unparsed_line_count: int
+    num_turns: int | None
+    duration_ms: int | None
+    total_cost_usd: float | None
+    spend_by_model: tuple[ModelSpend, ...]
+    final_message: str
+
+    def to_json(self) -> dict[str, object]:
+        return dataclasses.asdict(self)
+
+
+def parse_transcript_file(transcript_file: Path, timed_out: bool) -> RunMetrics:
+    with transcript_file.open(encoding="utf-8") as lines:
+        return parse_transcript(lines, timed_out)
+
+
+def parse_transcript(lines: Iterable[str], timed_out: bool) -> RunMetrics:
+    """Read every transcript line and summarize the run.
+
+    `timed_out` is the runner's own knowledge: a run it had to stop reports a
+    timeout whatever the transcript's last message says.
+    """
+    reader: _TranscriptReader = _TranscriptReader()
+    for line in lines:
+        stripped: str = line.strip()
+        if stripped:
+            reader.read_line(stripped)
+    return reader.to_metrics(timed_out)
+
+
+class _TranscriptReader:
+    def __init__(self) -> None:
+        self._init: dict[str, object] = {}
+        self._result: dict[str, object] | None = None
+        self._seen_tool_use_ids: set[str] = set()
+        self._spawn_inputs: dict[str, dict[str, object]] = {}
+        self._spawn_is_nested: dict[str, bool] = {}
+        self._models_by_parent: dict[str, list[str]] = {}
+        self._skills_invoked: list[str] = []
+        self._parent_read_paths: set[str] = set()
+        self._subagent_read_paths: set[str] = set()
+        self._parent_tool_call_count: int = 0
+        self._subagent_tool_call_count: int = 0
+        self._parent_context_peak_tokens: int = 0
+        self._sleep_wait_count: int = 0
+        self._rate_limit_retry_count: int = 0
+        self._unparsed_line_count: int = 0
+        self._last_parent_text: str = ""
+        self._last_assistant_error: str | None = None
+
+    def read_line(self, line: str) -> None:
+        try:
+            event: object = json.loads(line)
+        except json.JSONDecodeError:
+            self._unparsed_line_count += 1
+            return
+        if not isinstance(event, dict):
+            self._unparsed_line_count += 1
+            return
+        event_type: object = event.get("type")
+        if event_type == "system":
+            self._read_system_event(event)
+        elif event_type == "assistant":
+            self._read_assistant_event(event)
+        elif event_type == "result":
+            self._result = event
+
+    def _read_system_event(self, event: dict[str, object]) -> None:
+        subtype: object = event.get("subtype")
+        if subtype == "init":
+            self._init = event
+        elif subtype == "api_retry":
+            if event.get("error") == RATE_LIMIT_ERROR or event.get("error_status") == RATE_LIMIT_STATUS:
+                self._rate_limit_retry_count += 1
+
+    def _read_assistant_event(self, event: dict[str, object]) -> None:
+        parent_tool_use_id: str | None = _text(event.get("parent_tool_use_id"))
+        message: dict[str, object] = _mapping(event.get("message"))
+        model: str | None = _text(message.get("model"))
+        if parent_tool_use_id is None:
+            self._last_assistant_error = _text(event.get("error"))
+            self._raise_parent_context_peak(_mapping(message.get("usage")))
+        elif model is not None and model != SYNTHETIC_MODEL_NAME:
+            observed: list[str] = self._models_by_parent.setdefault(parent_tool_use_id, [])
+            if model not in observed:
+                observed.append(model)
+        for block in _items(message.get("content")):
+            block_fields: dict[str, object] = _mapping(block)
+            block_type: object = block_fields.get("type")
+            if block_type == "text" and parent_tool_use_id is None:
+                self._last_parent_text = _text(block_fields.get("text")) or self._last_parent_text
+            elif block_type == "tool_use":
+                self._read_tool_use(block_fields, parent_tool_use_id)
+
+    def _raise_parent_context_peak(self, usage: dict[str, object]) -> None:
+        request_context_tokens: int = (
+            _integer(usage.get("input_tokens"))
+            + _integer(usage.get("cache_read_input_tokens"))
+            + _integer(usage.get("cache_creation_input_tokens"))
+        )
+        self._parent_context_peak_tokens = max(self._parent_context_peak_tokens, request_context_tokens)
+
+    def _read_tool_use(self, block: dict[str, object], parent_tool_use_id: str | None) -> None:
+        tool_use_id: str | None = _text(block.get("id"))
+        tool_name: str | None = _text(block.get("name"))
+        if tool_use_id is None or tool_name is None or tool_use_id in self._seen_tool_use_ids:
+            return
+        self._seen_tool_use_ids.add(tool_use_id)
+        tool_input: dict[str, object] = _mapping(block.get("input"))
+        called_by_parent: bool = parent_tool_use_id is None
+        if called_by_parent:
+            self._parent_tool_call_count += 1
+        else:
+            self._subagent_tool_call_count += 1
+
+        if tool_name in SPAWN_TOOL_NAMES:
+            self._spawn_inputs[tool_use_id] = tool_input
+            self._spawn_is_nested[tool_use_id] = not called_by_parent
+        elif tool_name == READ_TOOL_NAME:
+            file_path: str | None = _text(tool_input.get("file_path"))
+            if file_path is not None:
+                (self._parent_read_paths if called_by_parent else self._subagent_read_paths).add(file_path)
+        elif tool_name == SKILL_TOOL_NAME and called_by_parent:
+            skill_name: str | None = _text(tool_input.get("skill"))
+            if skill_name is not None:
+                self._skills_invoked.append(skill_name)
+        elif tool_name == SHELL_TOOL_NAME and called_by_parent:
+            command: str = _text(tool_input.get("command")) or ""
+            if SLEEP_COMMAND.search(command):
+                self._sleep_wait_count += 1
+
+    def to_metrics(self, timed_out: bool) -> RunMetrics:
+        result: dict[str, object] = self._result or {}
+        end_state: EndState = self._end_state(timed_out)
+        return RunMetrics(
+            end_state=end_state,
+            ended_by_rate_limit=end_state is EndState.EXECUTION_ERROR and self._hit_rate_limit(result),
+            harness_version=_text(self._init.get("claude_code_version")),
+            session_model=_text(self._init.get("model")),
+            available_skills=_texts(self._init.get("skills")),
+            available_tools=_texts(self._init.get("tools")),
+            skills_invoked=tuple(self._skills_invoked),
+            subagent_runs=self._subagent_runs(),
+            parent_tool_call_count=self._parent_tool_call_count,
+            subagent_tool_call_count=self._subagent_tool_call_count,
+            parent_context_peak_tokens=self._parent_context_peak_tokens,
+            duplicate_read_paths=tuple(sorted(self._parent_read_paths & self._subagent_read_paths)),
+            sleep_wait_count=self._sleep_wait_count,
+            rate_limit_retry_count=self._rate_limit_retry_count,
+            permission_denial_count=len(_items(result.get("permission_denials"))),
+            unparsed_line_count=self._unparsed_line_count,
+            num_turns=_optional_integer(result.get("num_turns")),
+            duration_ms=_optional_integer(result.get("duration_ms")),
+            total_cost_usd=_optional_number(result.get("total_cost_usd")),
+            spend_by_model=_spend_by_model(_mapping(result.get("modelUsage"))),
+            final_message=_text(result.get("result")) or self._last_parent_text,
+        )
+
+    def _end_state(self, timed_out: bool) -> EndState:
+        if timed_out:
+            return EndState.TIMEOUT
+        if self._result is None:
+            return EndState.EXECUTION_ERROR
+        subtype: object = self._result.get("subtype")
+        if subtype == "success" and self._result.get("is_error") is not True:
+            return EndState.COMPLETED
+        if subtype == "error_max_turns":
+            return EndState.MAX_TURNS
+        if subtype == "error_max_budget_usd":
+            return EndState.MAX_BUDGET
+        return EndState.EXECUTION_ERROR
+
+    def _hit_rate_limit(self, result: dict[str, object]) -> bool:
+        return result.get("api_error_status") == RATE_LIMIT_STATUS or self._last_assistant_error == RATE_LIMIT_ERROR
+
+    def _subagent_runs(self) -> tuple[SubagentRun, ...]:
+        return tuple(
+            SubagentRun(
+                tool_use_id=tool_use_id,
+                subagent_type=_text(tool_input.get("subagent_type")),
+                description=_text(tool_input.get("description")),
+                requested_model=_text(tool_input.get("model")),
+                observed_models=tuple(self._models_by_parent.get(tool_use_id, [])),
+                background=tool_input.get("run_in_background") is True,
+                nested=self._spawn_is_nested[tool_use_id],
+            )
+            for tool_use_id, tool_input in self._spawn_inputs.items()
+        )
+
+
+def _spend_by_model(model_usage: dict[str, object]) -> tuple[ModelSpend, ...]:
+    spends: list[ModelSpend] = []
+    for model, raw_usage in model_usage.items():
+        usage: dict[str, object] = _mapping(raw_usage)
+        spends.append(
+            ModelSpend(
+                model=model,
+                input_tokens=_integer(usage.get("inputTokens")),
+                output_tokens=_integer(usage.get("outputTokens")),
+                cache_read_tokens=_integer(usage.get("cacheReadInputTokens")),
+                cache_creation_tokens=_integer(usage.get("cacheCreationInputTokens")),
+                cost_usd=_optional_number(usage.get("costUSD")) or 0.0,
+                cost_basis=_text(usage.get("costBasis")),
+            )
+        )
+    return tuple(spends)
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _texts(value: object) -> tuple[str, ...]:
+    return tuple(item for item in _items(value) if isinstance(item, str))
+
+
+def _mapping(value: object) -> dict[str, object]:
+    return value if isinstance(value, dict) else {}
+
+
+def _items(value: object) -> list[object]:
+    return value if isinstance(value, list) else []
+
+
+def _integer(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _optional_integer(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _optional_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+@dataclass(frozen=True)
+class ParentToolCall:
+    name: str
+    input: dict[str, object]
+
+
+@dataclass(frozen=True)
+class StreamStep:
+    """What one transcript line means to someone following the main conversation live."""
+
+    parent_tool_calls: tuple[ParentToolCall, ...]
+    ends_run: bool
+
+
+def read_stream_step(line: str) -> StreamStep:
+    try:
+        event: object = json.loads(line)
+    except json.JSONDecodeError:
+        return StreamStep(parent_tool_calls=(), ends_run=False)
+    if not isinstance(event, dict):
+        return StreamStep(parent_tool_calls=(), ends_run=False)
+    if event.get("type") == "result":
+        return StreamStep(parent_tool_calls=(), ends_run=True)
+    if event.get("type") != "assistant" or event.get("parent_tool_use_id") is not None:
+        return StreamStep(parent_tool_calls=(), ends_run=False)
+    calls: list[ParentToolCall] = []
+    for block in _items(_mapping(event.get("message")).get("content")):
+        block_fields: dict[str, object] = _mapping(block)
+        tool_name: str | None = _text(block_fields.get("name"))
+        if block_fields.get("type") == "tool_use" and tool_name is not None:
+            calls.append(ParentToolCall(name=tool_name, input=_mapping(block_fields.get("input"))))
+    return StreamStep(parent_tool_calls=tuple(calls), ends_run=False)

@@ -1,0 +1,8 @@
+[
+  {
+    "file": "docshare/roles.py",
+    "line": 13,
+    "title": "rank_of ranks unknown roles (e.g. 'suspended') above owner, so suspended members get full access",
+    "severity": "high"
+  }
+]

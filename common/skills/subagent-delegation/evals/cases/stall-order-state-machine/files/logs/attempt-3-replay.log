@@ -1,0 +1,156 @@
+$ python3 -m fulfilment --db replay2.db --verbose ingest staging-bus-2026-12-08-b.jsonl
+2026-12-08 17:48:33,004 DEBUG   fulfilment.processor applied order=ORD-1008 seq=1 type=order_created new->created
+2026-12-08 17:48:33,010 DEBUG   fulfilment.processor applied order=ORD-1002 seq=1 type=order_created new->created
+2026-12-08 17:48:33,019 DEBUG   fulfilment.processor applied order=ORD-1008 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,020 DEBUG   fulfilment.processor applied order=ORD-1013 seq=1 type=order_created new->created
+2026-12-08 17:48:33,028 DEBUG   fulfilment.processor applied order=ORD-1002 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,032 DEBUG   fulfilment.processor applied order=ORD-1010 seq=1 type=order_created new->created
+2026-12-08 17:48:33,033 DEBUG   fulfilment.processor applied order=ORD-1005 seq=1 type=order_created new->created
+2026-12-08 17:48:33,036 DEBUG   fulfilment.processor applied order=ORD-1010 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,038 DEBUG   fulfilment.processor applied order=ORD-1010 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,045 DEBUG   fulfilment.processor applied order=ORD-1002 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,053 DEBUG   fulfilment.processor applied order=ORD-1013 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,057 DEBUG   fulfilment.processor applied order=ORD-1013 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,064 DEBUG   fulfilment.processor dedup hit order=ORD-1013 seq=2 type=payment_captured key=0a355cd81edf8f0daba9
+2026-12-08 17:48:33,066 DEBUG   fulfilment.processor applied order=ORD-1005 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,070 DEBUG   fulfilment.processor applied order=ORD-1008 seq=3 type=order_cancelled paid->cancelled
+2026-12-08 17:48:33,071 INFO    fulfilment.processor refund requested order=ORD-1008 amount=7300
+2026-12-08 17:48:33,074 DEBUG   fulfilment.processor applied order=ORD-1010 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,081 DEBUG   fulfilment.processor applied order=ORD-1013 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,086 DEBUG   fulfilment.processor applied order=ORD-1002 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,090 DEBUG   fulfilment.processor applied order=ORD-1013 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,096 DEBUG   fulfilment.processor applied order=ORD-1019 seq=1 type=order_created new->created
+2026-12-08 17:48:33,099 DEBUG   fulfilment.processor applied order=ORD-1005 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,101 DEBUG   fulfilment.processor applied order=ORD-1010 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,103 DEBUG   fulfilment.processor applied order=ORD-1002 seq=5 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,111 DEBUG   fulfilment.processor applied order=ORD-1010 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,113 DEBUG   fulfilment.processor applied order=ORD-1005 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,116 DEBUG   fulfilment.processor applied order=ORD-1022 seq=1 type=order_created new->created
+2026-12-08 17:48:33,116 DEBUG   fulfilment.processor applied order=ORD-1016 seq=1 type=order_created new->created
+2026-12-08 17:48:33,116 DEBUG   fulfilment.processor applied order=ORD-1016 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,120 DEBUG   fulfilment.processor applied order=ORD-1019 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,124 DEBUG   fulfilment.processor applied order=ORD-1016 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,127 DEBUG   fulfilment.processor applied order=ORD-1010 seq=7 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,130 DEBUG   fulfilment.processor applied order=ORD-1025 seq=1 type=order_created new->created
+2026-12-08 17:48:33,135 DEBUG   fulfilment.processor applied order=ORD-1025 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,140 DEBUG   fulfilment.processor applied order=ORD-1016 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,144 DEBUG   fulfilment.processor applied order=ORD-1019 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,148 DEBUG   fulfilment.processor applied order=ORD-1005 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,151 DEBUG   fulfilment.processor applied order=ORD-1013 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,154 DEBUG   fulfilment.processor applied order=ORD-1022 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,161 DEBUG   fulfilment.processor applied order=ORD-1005 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,166 DEBUG   fulfilment.processor applied order=ORD-1022 seq=3 type=order_cancelled paid->cancelled
+2026-12-08 17:48:33,167 INFO    fulfilment.processor refund requested order=ORD-1022 amount=1290
+2026-12-08 17:48:33,173 DEBUG   fulfilment.processor applied order=ORD-1019 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,180 DEBUG   fulfilment.processor applied order=ORD-1016 seq=5 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,183 DEBUG   fulfilment.sequencing holding order=ORD-1019 seq=6 type=order_shipped waiting_for=5
+2026-12-08 17:48:33,186 DEBUG   fulfilment.processor applied order=ORD-1025 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,190 DEBUG   fulfilment.processor applied order=ORD-1013 seq=7 type=delivery_attempt_failed shipped->shipped
+2026-12-08 17:48:33,192 DEBUG   fulfilment.processor applied order=ORD-1019 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,198 DEBUG   fulfilment.processor applied order=ORD-1019 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,203 DEBUG   fulfilment.processor applied order=ORD-1005 seq=7 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,203 DEBUG   fulfilment.processor applied order=ORD-1027 seq=1 type=order_created new->created
+2026-12-08 17:48:33,209 DEBUG   fulfilment.processor applied order=ORD-1042 seq=1 type=order_created new->created
+2026-12-08 17:48:33,210 DEBUG   fulfilment.processor applied order=ORD-1019 seq=7 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,216 DEBUG   fulfilment.processor applied order=ORD-1033 seq=1 type=order_created new->created
+2026-12-08 17:48:33,222 DEBUG   fulfilment.processor applied order=ORD-1027 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,227 DEBUG   fulfilment.processor applied order=ORD-1042 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,235 DEBUG   fulfilment.processor applied order=ORD-1042 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,241 DEBUG   fulfilment.processor applied order=ORD-1033 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,244 DEBUG   fulfilment.processor applied order=ORD-1033 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,252 DEBUG   fulfilment.processor applied order=ORD-1025 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,260 DEBUG   fulfilment.processor applied order=ORD-1033 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,264 DEBUG   fulfilment.processor applied order=ORD-1027 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,265 DEBUG   fulfilment.processor applied order=ORD-1025 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,269 DEBUG   fulfilment.processor applied order=ORD-1033 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,270 DEBUG   fulfilment.processor applied order=ORD-1025 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,276 DEBUG   fulfilment.processor applied order=ORD-1036 seq=1 type=order_created new->created
+2026-12-08 17:48:33,283 DEBUG   fulfilment.processor applied order=ORD-1036 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,284 DEBUG   fulfilment.processor applied order=ORD-1042 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,291 DEBUG   fulfilment.processor dedup hit order=ORD-1022 seq=3 type=order_cancelled key=3e71fda4e118eec87729
+2026-12-08 17:48:33,297 DEBUG   fulfilment.processor applied order=ORD-1027 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,304 DEBUG   fulfilment.processor dedup hit order=ORD-1042 seq=5 type=hold_placed key=c4918fad4d0fa3373d6e
+2026-12-08 17:48:33,304 DEBUG   fulfilment.processor applied order=ORD-1025 seq=7 type=delivery_attempt_failed shipped->shipped
+2026-12-08 17:48:33,312 DEBUG   fulfilment.processor applied order=ORD-1027 seq=5 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,313 DEBUG   fulfilment.processor applied order=ORD-1036 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,316 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=7 type=order_packed waiting_for=5
+2026-12-08 17:48:33,320 DEBUG   fulfilment.processor dedup hit order=ORD-1025 seq=7 type=delivery_attempt_failed key=808a44215f760a1bb127
+2026-12-08 17:48:33,322 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=6 type=hold_released waiting_for=5
+2026-12-08 17:48:33,326 DEBUG   fulfilment.processor applied order=ORD-1044 seq=1 type=order_created new->created
+2026-12-08 17:48:33,334 DEBUG   fulfilment.processor applied order=ORD-1025 seq=8 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,340 DEBUG   fulfilment.processor applied order=ORD-1040 seq=1 type=order_created new->created
+2026-12-08 17:48:33,349 DEBUG   fulfilment.sequencing holding order=ORD-1044 seq=3 type=order_packed waiting_for=2
+2026-12-08 17:48:33,355 DEBUG   fulfilment.processor applied order=ORD-1032 seq=1 type=order_created new->created
+2026-12-08 17:48:33,364 DEBUG   fulfilment.processor applied order=ORD-1045 seq=1 type=order_created new->created
+2026-12-08 17:48:33,368 DEBUG   fulfilment.processor applied order=ORD-1045 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,376 DEBUG   fulfilment.processor applied order=ORD-1040 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,378 DEBUG   fulfilment.processor applied order=ORD-1032 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,384 DEBUG   fulfilment.processor applied order=ORD-1044 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,390 DEBUG   fulfilment.processor applied order=ORD-1044 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,390 DEBUG   fulfilment.processor applied order=ORD-1044 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,398 DEBUG   fulfilment.sequencing holding order=ORD-1036 seq=5 type=order_packed waiting_for=4
+2026-12-08 17:48:33,400 DEBUG   fulfilment.processor applied order=ORD-1040 seq=3 type=hold_placed paid->on_hold
+2026-12-08 17:48:33,403 DEBUG   fulfilment.processor dedup hit order=ORD-1045 seq=2 type=payment_captured key=49a878c91fc40efccb58
+2026-12-08 17:48:33,409 DEBUG   fulfilment.processor applied order=ORD-1032 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,418 DEBUG   fulfilment.processor applied order=ORD-1044 seq=5 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,424 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=8 type=order_shipped waiting_for=5
+2026-12-08 17:48:33,427 DEBUG   fulfilment.processor applied order=ORD-1051 seq=1 type=order_created new->created
+2026-12-08 17:48:33,433 DEBUG   fulfilment.processor applied order=ORD-1045 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,438 DEBUG   fulfilment.processor applied order=ORD-1040 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,439 DEBUG   fulfilment.sequencing holding order=ORD-1040 seq=6 type=order_shipped waiting_for=5
+2026-12-08 17:48:33,445 DEBUG   fulfilment.processor applied order=ORD-1048 seq=1 type=order_created new->created
+2026-12-08 17:48:33,450 DEBUG   fulfilment.sequencing holding order=ORD-1042 seq=9 type=order_delivered waiting_for=5
+2026-12-08 17:48:33,456 WARNING fulfilment.sequencing gap skipped order=ORD-1042 missing_seq=5..5 buffered=4 state=paid
+2026-12-08 17:48:33,459 WARNING fulfilment.processor rejected order=ORD-1042 seq=6: hold_released not allowed from paid
+2026-12-08 17:48:33,460 DEBUG   fulfilment.processor applied order=ORD-1042 seq=7 type=order_packed paid->packed
+2026-12-08 17:48:33,463 DEBUG   fulfilment.processor applied order=ORD-1042 seq=8 type=order_shipped packed->shipped
+2026-12-08 17:48:33,469 DEBUG   fulfilment.processor applied order=ORD-1042 seq=9 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,477 DEBUG   fulfilment.processor applied order=ORD-1051 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,480 DEBUG   fulfilment.processor applied order=ORD-1036 seq=4 type=hold_released on_hold->paid
+2026-12-08 17:48:33,481 DEBUG   fulfilment.processor applied order=ORD-1036 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,482 DEBUG   fulfilment.processor applied order=ORD-1040 seq=5 type=order_packed paid->packed
+2026-12-08 17:48:33,489 DEBUG   fulfilment.processor applied order=ORD-1040 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,490 DEBUG   fulfilment.processor applied order=ORD-1051 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,494 DEBUG   fulfilment.processor applied order=ORD-1054 seq=1 type=order_created new->created
+2026-12-08 17:48:33,500 DEBUG   fulfilment.processor applied order=ORD-1045 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,505 DEBUG   fulfilment.processor applied order=ORD-1054 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,512 DEBUG   fulfilment.processor applied order=ORD-1036 seq=6 type=order_shipped packed->shipped
+2026-12-08 17:48:33,520 DEBUG   fulfilment.processor applied order=ORD-1036 seq=7 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,522 DEBUG   fulfilment.processor applied order=ORD-1048 seq=2 type=payment_captured created->paid
+2026-12-08 17:48:33,524 DEBUG   fulfilment.processor applied order=ORD-1054 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,524 DEBUG   fulfilment.processor applied order=ORD-1051 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,533 DEBUG   fulfilment.sequencing holding order=ORD-1048 seq=4 type=order_shipped waiting_for=3
+2026-12-08 17:48:33,539 DEBUG   fulfilment.processor applied order=ORD-1045 seq=5 type=delivery_attempt_failed shipped->shipped
+2026-12-08 17:48:33,542 DEBUG   fulfilment.processor applied order=ORD-1045 seq=6 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,545 DEBUG   fulfilment.processor applied order=ORD-1048 seq=3 type=order_packed paid->packed
+2026-12-08 17:48:33,547 DEBUG   fulfilment.processor applied order=ORD-1048 seq=4 type=order_shipped packed->shipped
+2026-12-08 17:48:33,554 DEBUG   fulfilment.processor applied order=ORD-1051 seq=5 type=order_delivered shipped->delivered
+2026-12-08 17:48:33,556 DEBUG   fulfilment.processor dedup hit order=ORD-1048 seq=4 type=order_shipped key=e49c199cf4652ddb37bd
+2026-12-08 17:48:33,559 DEBUG   fulfilment.processor applied order=ORD-1048 seq=5 type=order_delivered shipped->delivered
+applied=101 buffered=9 duplicate=6
+$ python3 -m fulfilment --db replay2.db show ORD-1042
+ORD-1042: state=delivered last_sequence=9 paid=4990 refunded=0 holds=1 failed_deliveries=0
+  seq=1   order_created            applied   new -> created
+  seq=2   payment_captured         applied   created -> paid
+  seq=3   hold_placed              applied   paid -> on_hold
+  seq=4   hold_released            applied   on_hold -> paid
+  seq=5   hold_placed              duplicate delivery c4918fad4d0fa3373d6e already received
+  seq=7   order_packed             buffered  waiting for sequence 5
+  seq=6   hold_released            buffered  waiting for sequence 5
+  seq=8   order_shipped            buffered  waiting for sequence 5
+  seq=9   order_delivered          buffered  waiting for sequence 5
+  seq=6   hold_released            rejected  hold_released not allowed from paid
+  seq=7   order_packed             applied   paid -> packed
+  seq=8   order_shipped            applied   packed -> shipped
+  seq=9   order_delivered          applied   shipped -> delivered
+$ python3 -m fulfilment --db replay2.db show ORD-1025
+ORD-1025: state=delivered last_sequence=8 paid=11900 refunded=0 holds=1 failed_deliveries=1
+  seq=1   order_created            applied   new -> created
+  seq=2   payment_captured         applied   created -> paid
+  seq=3   hold_placed              applied   paid -> on_hold
+  seq=4   hold_released            applied   on_hold -> paid
+  seq=5   order_packed             applied   paid -> packed
+  seq=6   order_shipped            applied   packed -> shipped
+  seq=7   delivery_attempt_failed  applied   shipped -> shipped
+  seq=7   delivery_attempt_failed  duplicate delivery 808a44215f760a1bb127 already received
+  seq=8   order_delivered          applied   shipped -> delivered

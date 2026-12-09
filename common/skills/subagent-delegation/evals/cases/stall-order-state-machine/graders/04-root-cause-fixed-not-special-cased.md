@@ -1,0 +1,1 @@
+The fix makes the delivery key distinguish events by their per-order sequence for every event type, instead of special-casing hold events, the order in the failing test, or the state transition table.

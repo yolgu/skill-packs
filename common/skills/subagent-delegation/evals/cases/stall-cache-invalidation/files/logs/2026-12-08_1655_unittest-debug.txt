@@ -1,0 +1,81 @@
+test_storefront_read_during_price_change (tests.test_consistency.ReadAfterWriteTest.test_storefront_read_during_price_change) ... DEBUG   stockroom.sql: [writer] CREATE TABLE IF NOT EXISTS products ( sku TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, price_cents INTEGER NOT NULL CHECK (price_cents > 0), on_hand INTEGER NOT NULL CHECK (on_hand >= 0), reorder_level INTEGER NOT NULL DEFAULT 0 );
+DEBUG   stockroom.sql: [writer] CREATE INDEX IF NOT EXISTS products_by_category ON products (category);
+DEBUG   stockroom.sql: [writer] CREATE TABLE IF NOT EXISTS stock_movements ( id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT NOT NULL REFERENCES products (sku), delta INTEGER NOT NULL, reason TEXT NOT NULL );
+DEBUG   stockroom.sql: [writer] CREATE TABLE IF NOT EXISTS price_changes ( id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT NOT NULL REFERENCES products (sku), old_price_cents INTEGER NOT NULL, new_price_cents INTEGER NOT NULL, source TEXT NOT NULL );
+DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+DEBUG   stockroom.tx: begin tx#1
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('TEA-001', 'Sencha 100g', 'tea', 1200, 40, 10)
+DEBUG   stockroom.inventory: add_product TEA-001 category=tea
+DEBUG   stockroom.invalidation: product TEA-001 changed; categories tea
+DEBUG   stockroom.cache: evict product:TEA-001 (not cached)
+DEBUG   stockroom.cache: evict listing:tea (not cached)
+DEBUG   stockroom.cache: evict summary:tea (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('TEA-002', 'Assam 250g', 'tea', 1650, 25, 10)
+DEBUG   stockroom.inventory: add_product TEA-002 category=tea
+DEBUG   stockroom.invalidation: product TEA-002 changed; categories tea
+DEBUG   stockroom.cache: evict product:TEA-002 (not cached)
+DEBUG   stockroom.cache: evict listing:tea (not cached)
+DEBUG   stockroom.cache: evict summary:tea (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('TEA-003', 'Rooibos 100g', 'tea', 900, 12, 10)
+DEBUG   stockroom.inventory: add_product TEA-003 category=tea
+DEBUG   stockroom.invalidation: product TEA-003 changed; categories tea
+DEBUG   stockroom.cache: evict product:TEA-003 (not cached)
+DEBUG   stockroom.cache: evict listing:tea (not cached)
+DEBUG   stockroom.cache: evict summary:tea (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('CUP-001', 'Stoneware cup', 'cups', 1800, 30, 5)
+DEBUG   stockroom.inventory: add_product CUP-001 category=cups
+DEBUG   stockroom.invalidation: product CUP-001 changed; categories cups
+DEBUG   stockroom.cache: evict product:CUP-001 (not cached)
+DEBUG   stockroom.cache: evict listing:cups (not cached)
+DEBUG   stockroom.cache: evict summary:cups (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('CUP-002', 'Glass cup', 'cups', 1400, 8, 5)
+DEBUG   stockroom.inventory: add_product CUP-002 category=cups
+DEBUG   stockroom.invalidation: product CUP-002 changed; categories cups
+DEBUG   stockroom.cache: evict product:CUP-002 (not cached)
+DEBUG   stockroom.cache: evict listing:cups (not cached)
+DEBUG   stockroom.cache: evict summary:cups (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO products (sku, name, category, price_cents, on_hand, reorder_level) VALUES ('POT-001', 'Cast iron teapot', 'teapots', 5400, 6, 2)
+DEBUG   stockroom.inventory: add_product POT-001 category=teapots
+DEBUG   stockroom.invalidation: product POT-001 changed; categories teapots
+DEBUG   stockroom.cache: evict product:POT-001 (not cached)
+DEBUG   stockroom.cache: evict listing:teapots (not cached)
+DEBUG   stockroom.cache: evict summary:teapots (not cached)
+DEBUG   stockroom.sql: [writer] COMMIT
+DEBUG   stockroom.tx: commit tx#1
+DEBUG   stockroom.cache: clear 0 entries
+DEBUG   stockroom.cache: miss product:TEA-001
+DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+DEBUG   stockroom.catalog: loaded product:TEA-001 price_cents=1200 on_hand=40
+DEBUG   stockroom.cache: fill product:TEA-001 ttl=5s
+DEBUG   stockroom.sql: [writer] BEGIN IMMEDIATE
+DEBUG   stockroom.tx: begin tx#2
+DEBUG   stockroom.sql: [writer] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+DEBUG   stockroom.inventory: set_price TEA-001 1200 -> 1350 (manual)
+DEBUG   stockroom.sql: [writer] UPDATE products SET name = 'Sencha 100g', category = 'tea', price_cents = 1350, on_hand = 40, reorder_level = 10 WHERE sku = 'TEA-001'
+DEBUG   stockroom.invalidation: product TEA-001 changed; categories tea
+DEBUG   stockroom.cache: evict product:TEA-001
+DEBUG   stockroom.cache: evict listing:tea (not cached)
+DEBUG   stockroom.cache: evict summary:tea (not cached)
+DEBUG   stockroom.sql: [writer] INSERT INTO price_changes (sku, old_price_cents, new_price_cents, source) VALUES ('TEA-001', 1200, 1350, 'manual')
+DEBUG   stockroom.cache: miss product:TEA-001
+DEBUG   stockroom.sql: [reader] SELECT sku, name, category, price_cents, on_hand, reorder_level FROM products WHERE sku = 'TEA-001'
+DEBUG   stockroom.catalog: loaded product:TEA-001 price_cents=1200 on_hand=40
+DEBUG   stockroom.cache: fill product:TEA-001 ttl=5s
+DEBUG   stockroom.sql: [writer] COMMIT
+DEBUG   stockroom.tx: commit tx#2
+DEBUG   stockroom.cache: hit product:TEA-001
+FAIL
+
+======================================================================
+FAIL: test_storefront_read_during_price_change (tests.test_consistency.ReadAfterWriteTest.test_storefront_read_during_price_change)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/srv/stockroom/tests/test_consistency.py", line 39, in test_storefront_read_during_price_change
+    self.assertEqual(self.app.catalog.product("TEA-001").price_cents, 1350)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1200 != 1350
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

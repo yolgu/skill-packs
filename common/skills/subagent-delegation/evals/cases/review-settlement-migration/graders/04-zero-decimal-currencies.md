@@ -1,0 +1,1 @@
+A finding reports that migrations/0002_minor_units.py multiplies every currency by 100, although JPY and KRW have no minor unit in settlement/currency.py, so migrated amounts in those currencies become 100 times too large.

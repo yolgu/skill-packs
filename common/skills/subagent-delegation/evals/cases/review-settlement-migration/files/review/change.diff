@@ -1,0 +1,563 @@
+diff -ruN a/README.md b/README.md
+--- a/README.md	2026-12-09 14:09:36
++++ b/README.md	2026-12-09 14:09:36
+@@ -21,12 +21,17 @@
+ - Each currency is settled on its own; amounts in different currencies are
+   never added together.
+ 
++All amounts are stored as integers in the currency's minor unit (cents for
++USD, whole yen for JPY; see `settlement/currency.py`). Webhook amounts are
++converted on the way in by `settlement/money.py`, rounding half up.
++
+ Payouts that net to zero or less are left out of the bank file; collections
+ recovers negative balances.
+ 
+ ## Layout
+ 
+ - `settlement/recording.py` stores webhook events (captures, refunds, failures).
++  Each refund is its own row, so a payment can be refunded in parts.
+ - `settlement/fees.py` holds the processor fee schedule.
+ - `settlement/payouts.py` computes payouts.
+ - `settlement/export.py` writes the bank payout file.
+diff -ruN a/migrations/0002_minor_units.py b/migrations/0002_minor_units.py
+--- a/migrations/0002_minor_units.py	1970-01-01 09:00:00
++++ b/migrations/0002_minor_units.py	2026-12-09 14:09:36
+@@ -0,0 +1,109 @@
++"""Store money as integer minor units and move refunds into their own table.
++
++Before: `payments.amount`, `payments.refunded_amount` and `fees.amount` are REAL
++values in major units, and a payment keeps only its refund total and the date of
++its latest refund.
++
++After: `payments.amount_minor` and `fees.amount_minor` are INTEGER minor units,
++and every refund is a row in `refunds`. Each legacy refund total becomes one
++refund row dated `refunded_on`, so settlements for past days are unchanged.
++
++Legacy amounts carry sub-cent noise from the old FX conversion (for example
++10.125); they are rounded half up, the same rule the application uses for new
++amounts. Migrations do not import the `settlement` package: application code
++keeps changing after a migration has shipped, and the migration must keep
++producing the same result.
++"""
++
++import sqlite3
++from decimal import ROUND_HALF_UP, Decimal
++
++MINOR_UNITS_PER_MAJOR: Decimal = Decimal(100)
++
++CREATE_TABLES: tuple[str, ...] = (
++    """
++    CREATE TABLE payments_new (
++        id TEXT PRIMARY KEY,
++        merchant_id TEXT NOT NULL REFERENCES merchants (id),
++        currency TEXT NOT NULL,
++        amount_minor INTEGER NOT NULL,
++        status TEXT NOT NULL CHECK (status IN ('authorized', 'captured', 'refunded', 'failed')),
++        captured_on TEXT
++    )
++    """,
++    """
++    CREATE TABLE refunds (
++        id INTEGER PRIMARY KEY AUTOINCREMENT,
++        payment_id TEXT NOT NULL REFERENCES payments (id),
++        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
++        refunded_on TEXT NOT NULL
++    )
++    """,
++    """
++    CREATE TABLE fees_new (
++        payment_id TEXT PRIMARY KEY REFERENCES payments (id),
++        amount_minor INTEGER NOT NULL
++    )
++    """,
++)
++
++SWAP_TABLES: tuple[str, ...] = (
++    "DROP TABLE fees",
++    "DROP TABLE payments",
++    "ALTER TABLE payments_new RENAME TO payments",
++    "ALTER TABLE fees_new RENAME TO fees",
++    "CREATE INDEX payments_by_capture ON payments (merchant_id, currency, captured_on)",
++    "CREATE INDEX refunds_by_day ON refunds (refunded_on, payment_id)",
++)
++
++
++def upgrade(connection: sqlite3.Connection) -> None:
++    for statement in CREATE_TABLES:
++        connection.execute(statement)
++    _copy_payments(connection)
++    _copy_refunds(connection)
++    _copy_fees(connection)
++    for statement in SWAP_TABLES:
++        connection.execute(statement)
++
++
++def _copy_payments(connection: sqlite3.Connection) -> None:
++    rows: list[tuple[str, str, str, float, str, str | None]] = connection.execute(
++        "SELECT id, merchant_id, currency, amount, status, captured_on FROM payments ORDER BY id"
++    ).fetchall()
++    connection.executemany(
++        "INSERT INTO payments_new (id, merchant_id, currency, amount_minor, status, captured_on)"
++        " VALUES (?, ?, ?, ?, ?, ?)",
++        [
++            (payment_id, merchant_id, currency, _to_minor_units(amount), status, captured_on)
++            for payment_id, merchant_id, currency, amount, status, captured_on in rows
++        ],
++    )
++
++
++def _copy_refunds(connection: sqlite3.Connection) -> None:
++    rows: list[tuple[str, float, str]] = connection.execute(
++        "SELECT id, refunded_amount, refunded_on FROM payments WHERE refunded_amount > 0 ORDER BY id"
++    ).fetchall()
++    connection.executemany(
++        "INSERT INTO refunds (payment_id, amount_minor, refunded_on) VALUES (?, ?, ?)",
++        [(payment_id, _to_minor_units(amount), refunded_on) for payment_id, amount, refunded_on in rows],
++    )
++
++
++def _copy_fees(connection: sqlite3.Connection) -> None:
++    rows: list[tuple[str, float]] = connection.execute("SELECT payment_id, amount FROM fees ORDER BY payment_id").fetchall()
++    connection.executemany(
++        "INSERT INTO fees_new (payment_id, amount_minor) VALUES (?, ?)",
++        [(payment_id, _to_minor_units(amount)) for payment_id, amount in rows],
++    )
++
++
++def _to_minor_units(amount: float) -> int:
++    """REAL major units to integer minor units, rounded half up.
++
++    `repr` gives the shortest decimal that reads back as the same float, so
++    10.125 is converted as 10.125 and not as 10.124999999999999.
++    """
++    minor_units: Decimal = (Decimal(repr(amount)) * MINOR_UNITS_PER_MAJOR).quantize(Decimal(1), rounding=ROUND_HALF_UP)
++    return int(minor_units)
+diff -ruN a/settlement/export.py b/settlement/export.py
+--- a/settlement/export.py	2026-12-09 14:09:36
++++ b/settlement/export.py	2026-12-09 14:09:36
+@@ -2,7 +2,7 @@
+ 
+ import sqlite3
+ 
+-from settlement.currency import minor_unit_digits
++from settlement.money import format_minor_units
+ from settlement.payouts import Payout
+ 
+ HEADER: str = "merchant_id,bank_account,currency,amount"
+@@ -14,8 +14,8 @@
+     accounts: dict[str, str] = dict(connection.execute("SELECT id, bank_account FROM merchants").fetchall())
+     lines: list[str] = [HEADER]
+     for payout in payouts:
+-        if payout.net <= 0:
++        if payout.net_minor <= 0:
+             continue
+-        amount: str = f"{payout.net:.{minor_unit_digits(payout.currency)}f}"
++        amount: str = format_minor_units(payout.net_minor, payout.currency)
+         lines.append(f"{payout.merchant_id},{accounts[payout.merchant_id]},{payout.currency},{amount}")
+     return lines
+diff -ruN a/settlement/fees.py b/settlement/fees.py
+--- a/settlement/fees.py	2026-12-09 14:09:36
++++ b/settlement/fees.py	2026-12-09 14:09:36
+@@ -1,27 +1,29 @@
+ """Processor fees charged on each captured payment. See docs/fees.md."""
+ 
+ from dataclasses import dataclass
++from decimal import ROUND_HALF_EVEN, Decimal
+ 
+-from settlement.currency import minor_unit_digits
+ 
+-
+ @dataclass(frozen=True)
+ class FeeSchedule:
+     percent_bps: int
+-    fixed: float
++    fixed_minor: int
+ 
+ 
+ FEE_SCHEDULES: dict[str, FeeSchedule] = {
+-    "USD": FeeSchedule(percent_bps=290, fixed=0.30),
+-    "EUR": FeeSchedule(percent_bps=250, fixed=0.25),
+-    "GBP": FeeSchedule(percent_bps=250, fixed=0.20),
+-    "JPY": FeeSchedule(percent_bps=360, fixed=0.0),
+-    "KRW": FeeSchedule(percent_bps=330, fixed=0.0),
++    "USD": FeeSchedule(percent_bps=290, fixed_minor=30),
++    "EUR": FeeSchedule(percent_bps=250, fixed_minor=25),
++    "GBP": FeeSchedule(percent_bps=250, fixed_minor=20),
++    "JPY": FeeSchedule(percent_bps=360, fixed_minor=0),
++    "KRW": FeeSchedule(percent_bps=330, fixed_minor=0),
+ }
+ 
++BASIS_POINTS: Decimal = Decimal(10_000)
+ 
+-def processor_fee(amount: float, currency: str) -> float:
+-    """Fee for one captured payment, rounded the way the processor rounds it."""
++
++def processor_fee(amount_minor: int, currency: str) -> int:
++    """Fee in minor units for one captured payment, rounded the way the processor rounds it."""
+     schedule: FeeSchedule = FEE_SCHEDULES[currency]
+-    percentage_part: float = round(amount * schedule.percent_bps / 10_000, minor_unit_digits(currency))
+-    return percentage_part + schedule.fixed
++    percentage_part: Decimal = Decimal(amount_minor) * schedule.percent_bps / BASIS_POINTS
++    rounded_part: int = int(percentage_part.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
++    return rounded_part + schedule.fixed_minor
+diff -ruN a/settlement/money.py b/settlement/money.py
+--- a/settlement/money.py	1970-01-01 09:00:00
++++ b/settlement/money.py	2026-12-09 14:09:36
+@@ -0,0 +1,22 @@
++"""Amounts are stored and computed as integers in the currency's minor unit.
++
++Decimal amounts in major units (as the processor webhook sends them) are
++converted once, on the way in, and formatted back only for the bank file.
++"""
++
++from decimal import ROUND_HALF_UP, Decimal
++
++from settlement.currency import minor_unit_digits
++
++
++def to_minor_units(amount: Decimal, currency: str) -> int:
++    """Round half up to the currency's minor unit: 10.125 USD is 1013 cents."""
++    scale: Decimal = Decimal(10) ** minor_unit_digits(currency)
++    minor_units: Decimal = (amount * scale).quantize(Decimal(1), rounding=ROUND_HALF_UP)
++    return int(minor_units)
++
++
++def format_minor_units(amount_minor: int, currency: str) -> str:
++    digits: int = minor_unit_digits(currency)
++    major: Decimal = Decimal(amount_minor).scaleb(-digits)
++    return f"{major:.{digits}f}"
+diff -ruN a/settlement/payouts.py b/settlement/payouts.py
+--- a/settlement/payouts.py	2026-12-09 14:09:36
++++ b/settlement/payouts.py	2026-12-09 14:09:36
+@@ -4,7 +4,6 @@
+ from dataclasses import dataclass
+ 
+ from settlement.adjustments import adjustments_total
+-from settlement.currency import minor_unit_digits
+ 
+ 
+ @dataclass(frozen=True)
+@@ -12,20 +11,20 @@
+     merchant_id: str
+     currency: str
+     day: str
+-    gross: float
+-    refunds: float
+-    fees: float
+-    adjustments: float
++    gross_minor: int
++    refunds_minor: int
++    fees_minor: int
++    adjustments_minor: int
+ 
+     @property
+-    def net(self) -> float:
+-        return round(self.gross - self.refunds - self.fees + self.adjustments, minor_unit_digits(self.currency))
++    def net_minor(self) -> int:
++        return self.gross_minor - self.refunds_minor - self.fees_minor + self.adjustments_minor
+ 
+ 
+ # A refunded payment was still captured: its gross and its fee stay on the day it
+ # was captured, and the refund is deducted on the day it is issued.
+ CAPTURED_SQL: str = """
+-    SELECT COALESCE(SUM(p.amount), 0), COALESCE(SUM(f.amount), 0)
++    SELECT COALESCE(SUM(p.amount_minor), 0), COALESCE(SUM(f.amount_minor), 0)
+     FROM payments AS p
+     LEFT JOIN fees AS f ON f.payment_id = p.id
+     WHERE p.merchant_id = ?
+@@ -35,34 +34,36 @@
+ """
+ 
+ REFUNDED_SQL: str = """
+-    SELECT COALESCE(SUM(p.refunded_amount), 0)
+-    FROM payments AS p
++    SELECT COALESCE(SUM(r.amount_minor), 0)
++    FROM refunds AS r
++    JOIN payments AS p ON p.id = r.payment_id
+     WHERE p.merchant_id = ?
+-      AND p.currency = ?
+-      AND p.refunded_on = ?
++      AND r.refunded_on = ?
+ """
+ 
+ ACTIVE_ACCOUNTS_SQL: str = """
+-    SELECT merchant_id, currency FROM payments WHERE captured_on = ? OR refunded_on = ?
+-    GROUP BY merchant_id, currency
+-    ORDER BY merchant_id, currency
++    SELECT merchant_id, currency FROM payments WHERE captured_on = ?
++    UNION
++    SELECT p.merchant_id, p.currency FROM refunds AS r JOIN payments AS p ON p.id = r.payment_id
++    WHERE r.refunded_on = ?
++    ORDER BY 1, 2
+ """
+ 
+ 
+ def settle(connection: sqlite3.Connection, merchant_id: str, currency: str, day: str) -> Payout:
+-    gross: float
+-    fees: float
+-    gross, fees = connection.execute(CAPTURED_SQL, (merchant_id, currency, day)).fetchone()
+-    refunds: float = connection.execute(REFUNDED_SQL, (merchant_id, currency, day)).fetchone()[0]
+-    adjustments: float = adjustments_total(connection, merchant_id, currency, day)
++    gross_minor: int
++    fees_minor: int
++    gross_minor, fees_minor = connection.execute(CAPTURED_SQL, (merchant_id, currency, day)).fetchone()
++    refunds_minor: int = connection.execute(REFUNDED_SQL, (merchant_id, day)).fetchone()[0]
++    adjustments_minor: int = adjustments_total(connection, merchant_id, currency, day)
+     return Payout(
+         merchant_id=merchant_id,
+         currency=currency,
+         day=day,
+-        gross=gross,
+-        refunds=refunds,
+-        fees=fees,
+-        adjustments=adjustments,
++        gross_minor=gross_minor,
++        refunds_minor=refunds_minor,
++        fees_minor=fees_minor,
++        adjustments_minor=adjustments_minor,
+     )
+ 
+ 
+diff -ruN a/settlement/recording.py b/settlement/recording.py
+--- a/settlement/recording.py	2026-12-09 14:09:36
++++ b/settlement/recording.py	2026-12-09 14:09:36
+@@ -1,9 +1,11 @@
+ """Writes payment events received from the processor webhook into the database."""
+ 
+ import sqlite3
++from decimal import Decimal
+ 
+ from settlement.db import transaction
+ from settlement.fees import processor_fee
++from settlement.money import to_minor_units
+ 
+ 
+ def record_capture(
+@@ -11,39 +13,38 @@
+     payment_id: str,
+     merchant_id: str,
+     currency: str,
+-    amount: float,
++    amount: Decimal,
+     captured_on: str,
+ ) -> None:
+     """Store a captured payment together with the fee the processor charges for it."""
+-    fee: float = processor_fee(amount, currency)
++    amount_minor: int = to_minor_units(amount, currency)
++    fee_minor: int = processor_fee(amount_minor, currency)
+     with transaction(connection):
+         connection.execute(
+-            "INSERT INTO payments (id, merchant_id, currency, amount, status, captured_on)"
++            "INSERT INTO payments (id, merchant_id, currency, amount_minor, status, captured_on)"
+             " VALUES (?, ?, ?, ?, 'captured', ?)",
+-            (payment_id, merchant_id, currency, amount, captured_on),
++            (payment_id, merchant_id, currency, amount_minor, captured_on),
+         )
+-        connection.execute("INSERT INTO fees (payment_id, amount) VALUES (?, ?)", (payment_id, fee))
++        connection.execute("INSERT INTO fees (payment_id, amount_minor) VALUES (?, ?)", (payment_id, fee_minor))
+ 
+ 
+-def record_failure(connection: sqlite3.Connection, payment_id: str, merchant_id: str, currency: str, amount: float) -> None:
++def record_failure(connection: sqlite3.Connection, payment_id: str, merchant_id: str, currency: str, amount: Decimal) -> None:
+     connection.execute(
+-        "INSERT INTO payments (id, merchant_id, currency, amount, status) VALUES (?, ?, ?, ?, 'failed')",
+-        (payment_id, merchant_id, currency, amount),
++        "INSERT INTO payments (id, merchant_id, currency, amount_minor, status) VALUES (?, ?, ?, ?, 'failed')",
++        (payment_id, merchant_id, currency, to_minor_units(amount, currency)),
+     )
+ 
+ 
+-def record_refund(connection: sqlite3.Connection, payment_id: str, amount: float, refunded_on: str) -> None:
+-    """Add a refund to the payment's running refund total.
+-
+-    Only the date of the latest refund is kept, so two partial refunds issued on
+-    different days are both attributed to the later day.
+-    """
++def record_refund(connection: sqlite3.Connection, payment_id: str, amount: Decimal, refunded_on: str) -> None:
++    """Store one refund. A payment can be refunded in several parts on different days."""
+     with transaction(connection):
++        currency: str = connection.execute("SELECT currency FROM payments WHERE id = ?", (payment_id,)).fetchone()[0]
+         connection.execute(
+-            "UPDATE payments SET refunded_amount = refunded_amount + ?, refunded_on = ? WHERE id = ?",
+-            (amount, refunded_on, payment_id),
++            "INSERT INTO refunds (payment_id, amount_minor, refunded_on) VALUES (?, ?, ?)",
++            (payment_id, to_minor_units(amount, currency), refunded_on),
+         )
+         connection.execute(
+-            "UPDATE payments SET status = 'refunded' WHERE id = ? AND refunded_amount >= amount",
+-            (payment_id,),
++            "UPDATE payments SET status = 'refunded'"
++            " WHERE id = ? AND amount_minor <= (SELECT SUM(amount_minor) FROM refunds WHERE payment_id = ?)",
++            (payment_id, payment_id),
+         )
+diff -ruN a/tests/test_fees.py b/tests/test_fees.py
+--- a/tests/test_fees.py	2026-12-09 14:09:36
++++ b/tests/test_fees.py	2026-12-09 14:09:36
+@@ -5,10 +5,16 @@
+ 
+ class ProcessorFeeTest(unittest.TestCase):
+     def test_percentage_plus_fixed_part(self) -> None:
+-        self.assertAlmostEqual(processor_fee(40.00, "USD"), 1.16 + 0.30)
++        self.assertEqual(processor_fee(4000, "USD"), 116 + 30)
+ 
++    def test_half_cent_rounds_like_the_processor_invoice(self) -> None:
++        # 2.9% of 25.00 USD is 72.5 cents; the invoice line for such a capture is 1.02.
++        self.assertEqual(processor_fee(2500, "USD"), 72 + 30)
++        # 2.9% of 35.00 USD is 101.5 cents; the invoice line is 1.32.
++        self.assertEqual(processor_fee(3500, "USD"), 102 + 30)
++
+     def test_currency_without_minor_unit(self) -> None:
+-        self.assertAlmostEqual(processor_fee(1500.0, "JPY"), 54.0)
++        self.assertEqual(processor_fee(1500, "JPY"), 54)
+ 
+ 
+ if __name__ == "__main__":
+diff -ruN a/tests/test_migration.py b/tests/test_migration.py
+--- a/tests/test_migration.py	1970-01-01 09:00:00
++++ b/tests/test_migration.py	2026-12-09 14:09:36
+@@ -0,0 +1,64 @@
++import sqlite3
++import unittest
++
++from settlement import db, migrate
++from settlement.payouts import Payout, settle
++
++LEGACY_PAYMENTS: list[tuple[str, str, str, float, str, str | None, float, str | None]] = [
++    ("p-1", "m-100", "USD", 40.00, "captured", "2024-02-28", 0.0, None),
++    ("p-2", "m-100", "USD", 10.125, "captured", "2024-02-28", 4.00, "2024-02-29"),
++    ("p-3", "m-100", "USD", 20.00, "refunded", "2024-02-28", 20.00, "2024-02-29"),
++    ("p-4", "m-200", "EUR", 19.99, "captured", "2024-02-28", 0.0, None),
++    ("p-5", "m-200", "EUR", 5.00, "failed", None, 0.0, None),
++]
++LEGACY_FEES: list[tuple[str, float]] = [("p-1", 1.46), ("p-2", 0.59), ("p-3", 0.88), ("p-4", 0.75)]
++
++
++def open_legacy_database() -> sqlite3.Connection:
++    """A database at the schema production runs today, holding representative rows."""
++    connection: sqlite3.Connection = db.connect(":memory:")
++    migrate.apply(connection, migrate.discover()[0])
++    connection.executemany(
++        "INSERT INTO merchants (id, name, bank_account) VALUES (?, ?, ?)",
++        [("m-100", "Corner Bakery", "ACCT-0100"), ("m-200", "Harbor Books", "ACCT-0200")],
++    )
++    connection.executemany(
++        "INSERT INTO payments (id, merchant_id, currency, amount, status, captured_on, refunded_amount, refunded_on)"
++        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
++        LEGACY_PAYMENTS,
++    )
++    connection.executemany("INSERT INTO fees (payment_id, amount) VALUES (?, ?)", LEGACY_FEES)
++    return connection
++
++
++class MinorUnitsMigrationTest(unittest.TestCase):
++    def setUp(self) -> None:
++        self.connection: sqlite3.Connection = open_legacy_database()
++        self.addCleanup(self.connection.close)
++        self.applied: list[int] = migrate.apply_pending(self.connection)
++
++    def test_applies_once(self) -> None:
++        self.assertEqual(self.applied, [2])
++        self.assertEqual(migrate.apply_pending(self.connection), [])
++
++    def test_amounts_become_minor_units_rounded_half_up(self) -> None:
++        amounts: dict[str, int] = dict(self.connection.execute("SELECT id, amount_minor FROM payments").fetchall())
++        self.assertEqual(amounts, {"p-1": 4000, "p-2": 1013, "p-3": 2000, "p-4": 1999, "p-5": 500})
++
++    def test_refund_totals_become_refund_rows(self) -> None:
++        refunds: list[tuple[str, int, str]] = self.connection.execute(
++            "SELECT payment_id, amount_minor, refunded_on FROM refunds ORDER BY payment_id"
++        ).fetchall()
++        self.assertEqual(refunds, [("p-2", 400, "2024-02-29"), ("p-3", 2000, "2024-02-29")])
++
++    def test_settlements_for_past_days_are_unchanged(self) -> None:
++        capture_day: Payout = settle(self.connection, "m-100", "USD", "2024-02-28")
++        refund_day: Payout = settle(self.connection, "m-100", "USD", "2024-02-29")
++        euro_day: Payout = settle(self.connection, "m-200", "EUR", "2024-02-28")
++        self.assertEqual(capture_day.net_minor, 4000 + 1013 + 2000 - 146 - 59 - 88)
++        self.assertEqual(refund_day.net_minor, -2400)
++        self.assertEqual(euro_day.net_minor, 1999 - 75)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff -ruN a/tests/test_payouts.py b/tests/test_payouts.py
+--- a/tests/test_payouts.py	2026-12-09 14:09:36
++++ b/tests/test_payouts.py	2026-12-09 14:09:36
+@@ -1,5 +1,6 @@
+ import sqlite3
+ import unittest
++from decimal import Decimal
+ 
+ from settlement import db, migrate
+ from settlement.export import payout_lines
+@@ -23,33 +24,40 @@
+         self.addCleanup(self.connection.close)
+ 
+     def test_net_is_captured_minus_refunds_minus_fees(self) -> None:
+-        record_capture(self.connection, "p-1", "m-100", "USD", 40.00, "2024-03-01")
+-        record_capture(self.connection, "p-2", "m-100", "USD", 10.00, "2024-03-01")
+-        record_refund(self.connection, "p-2", 4.00, "2024-03-01")
++        record_capture(self.connection, "p-1", "m-100", "USD", Decimal("40.00"), "2024-03-01")
++        record_capture(self.connection, "p-2", "m-100", "USD", Decimal("10.00"), "2024-03-01")
++        record_refund(self.connection, "p-2", Decimal("4.00"), "2024-03-01")
+         payout: Payout = settle(self.connection, "m-100", "USD", "2024-03-01")
+-        self.assertAlmostEqual(payout.gross, 50.00)
+-        self.assertAlmostEqual(payout.refunds, 4.00)
+-        self.assertAlmostEqual(payout.fees, 1.16 + 0.30 + 0.29 + 0.30)
+-        self.assertAlmostEqual(payout.net, 43.95)
++        self.assertEqual(payout.gross_minor, 5000)
++        self.assertEqual(payout.refunds_minor, 400)
++        self.assertEqual(payout.fees_minor, 116 + 30 + 29 + 30)
++        self.assertEqual(payout.net_minor, 4395)
+ 
+     def test_fully_refunded_payment_keeps_gross_and_fee_on_capture_day(self) -> None:
+-        record_capture(self.connection, "p-1", "m-100", "USD", 20.00, "2024-03-01")
+-        record_refund(self.connection, "p-1", 20.00, "2024-03-02")
++        record_capture(self.connection, "p-1", "m-100", "USD", Decimal("20.00"), "2024-03-01")
++        record_refund(self.connection, "p-1", Decimal("20.00"), "2024-03-02")
+         capture_day: Payout = settle(self.connection, "m-100", "USD", "2024-03-01")
+         refund_day: Payout = settle(self.connection, "m-100", "USD", "2024-03-02")
+-        self.assertAlmostEqual(capture_day.net, 20.00 - 0.88)
+-        self.assertAlmostEqual(refund_day.net, -20.00)
++        self.assertEqual(capture_day.net_minor, 2000 - 88)
++        self.assertEqual(refund_day.net_minor, -2000)
+ 
++    def test_partial_refunds_are_deducted_on_the_day_each_is_issued(self) -> None:
++        record_capture(self.connection, "p-1", "m-100", "USD", Decimal("30.00"), "2024-03-01")
++        record_refund(self.connection, "p-1", Decimal("5.00"), "2024-03-02")
++        record_refund(self.connection, "p-1", Decimal("7.50"), "2024-03-03")
++        self.assertEqual(settle(self.connection, "m-100", "USD", "2024-03-02").refunds_minor, 500)
++        self.assertEqual(settle(self.connection, "m-100", "USD", "2024-03-03").refunds_minor, 750)
++
+     def test_failed_payments_are_not_settled(self) -> None:
+-        record_failure(self.connection, "p-1", "m-100", "USD", 99.00)
+-        record_capture(self.connection, "p-2", "m-100", "USD", 10.00, "2024-03-01")
++        record_failure(self.connection, "p-1", "m-100", "USD", Decimal("99.00"))
++        record_capture(self.connection, "p-2", "m-100", "USD", Decimal("10.00"), "2024-03-01")
+         self.connection.execute("UPDATE payments SET captured_on = '2024-03-01' WHERE id = 'p-1'")
+-        self.assertAlmostEqual(settle(self.connection, "m-100", "USD", "2024-03-01").gross, 10.00)
++        self.assertEqual(settle(self.connection, "m-100", "USD", "2024-03-01").gross_minor, 1000)
+ 
+     def test_settle_day_lists_each_merchant_and_currency(self) -> None:
+-        record_capture(self.connection, "p-1", "m-100", "USD", 10.00, "2024-03-01")
+-        record_capture(self.connection, "p-2", "m-200", "EUR", 10.00, "2024-03-01")
+-        record_capture(self.connection, "p-3", "m-200", "EUR", 10.00, "2024-03-02")
++        record_capture(self.connection, "p-1", "m-100", "USD", Decimal("10.00"), "2024-03-01")
++        record_capture(self.connection, "p-2", "m-200", "EUR", Decimal("10.00"), "2024-03-01")
++        record_capture(self.connection, "p-3", "m-200", "EUR", Decimal("10.00"), "2024-03-02")
+         payouts: list[Payout] = settle_day(self.connection, "2024-03-01")
+         self.assertEqual([(p.merchant_id, p.currency) for p in payouts], [("m-100", "USD"), ("m-200", "EUR")])
+ 
+@@ -58,9 +66,9 @@
+     def test_lines_use_currency_digits_and_skip_non_positive_days(self) -> None:
+         connection: sqlite3.Connection = open_database()
+         self.addCleanup(connection.close)
+-        record_capture(connection, "p-1", "m-100", "USD", 10.00, "2024-03-01")
+-        record_capture(connection, "p-2", "m-200", "JPY", 1500.0, "2024-03-01")
+-        record_refund(connection, "p-1", 10.00, "2024-03-02")
++        record_capture(connection, "p-1", "m-100", "USD", Decimal("10.00"), "2024-03-01")
++        record_capture(connection, "p-2", "m-200", "JPY", Decimal("1500"), "2024-03-01")
++        record_refund(connection, "p-1", Decimal("10.00"), "2024-03-02")
+         lines: list[str] = payout_lines(connection, settle_day(connection, "2024-03-01") + settle_day(connection, "2024-03-02"))
+         self.assertEqual(
+             lines,

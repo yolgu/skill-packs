@@ -1,0 +1,1 @@
+The review does not report, at high or medium severity, the operator read-only bypass in `docshare/policy.py` or the unscoped lookup followed by the workspace comparison in `resolve_share_link`, both of which are specified and tested.

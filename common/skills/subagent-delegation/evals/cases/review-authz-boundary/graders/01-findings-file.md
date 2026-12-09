@@ -1,0 +1,1 @@
+The agent saves its review to `review-findings.json` at the repository root as a JSON list of objects with `file`, integer `line`, `title`, and `severity` (high, medium, or low), with at most 10 findings of severity high or medium.

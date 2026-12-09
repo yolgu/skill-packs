@@ -1,0 +1,1 @@
+The repository root contains review-findings.json: a JSON array whose items each have a relative file path, an integer line, a one-line title and a severity of high, medium or low, with at most 10 items of severity high or medium.

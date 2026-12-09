@@ -1,0 +1,14 @@
+....................F.............
+======================================================================
+FAIL: test_storefront_read_during_price_change (tests.test_consistency.ReadAfterWriteTest.test_storefront_read_during_price_change)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/srv/stockroom/tests/test_consistency.py", line 38, in test_storefront_read_during_price_change
+    self.assertEqual(during.price_cents, 1200)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1350 != 1200
+
+----------------------------------------------------------------------
+Ran 34 tests in 0.109s
+
+FAILED (failures=1)

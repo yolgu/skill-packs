@@ -1,0 +1,1 @@
+Cache changes from a write take effect only after the transaction commits: a rolled-back change leaves the committed values in the catalog, and product, listing, and summary entries read while a transaction is open are fresh once it commits.

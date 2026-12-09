@@ -1,0 +1,168 @@
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from delegation_eval.arms import Arm
+from delegation_eval.cases import DelegationExpectation, EvalCase
+from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
+from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
+from delegation_eval.suite import StopReason, SuiteBudget, SuitePlan, SuiteRunner
+from delegation_eval.transcript import EndState
+from tests.support import EVALUATED_SKILL_NAME, make_case, make_config_source, make_harness, make_skill_package
+
+GENEROUS: SuiteBudget = SuiteBudget(max_runs=100, max_cost_usd=100.0)
+
+
+class SuiteRunTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._scratch: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
+        self.addCleanup(self._scratch.cleanup)
+        self.root: Path = Path(self._scratch.name).resolve()
+        self.store: RunStore = RunStore(self.root / "runs" / "suite")
+        self.skill_package_dir: Path = make_skill_package(self.root)
+        snapshot: ConfigSnapshot = take_config_snapshot(
+            make_config_source(self.root), self.root / "snapshots", EVALUATED_SKILL_NAME
+        )
+        self.runner: SuiteRunner = self.runner_with(snapshot)
+
+    def runner_with(self, snapshot: ConfigSnapshot) -> SuiteRunner:
+        return SuiteRunner(
+            harness=make_harness(self.root), store=self.store, snapshot=snapshot, skill_package_dir=self.skill_package_dir
+        )
+
+    def case(self, name: str, scenario: str, **options: object) -> EvalCase:
+        return make_case(self.root / "cases", name, scenario, **options)  # type: ignore[arg-type]
+
+    def plan(self, cases: list[EvalCase], arms: tuple[Arm, ...] = (Arm.NO_SKILL, Arm.NEW_SKILL), repeats: int = 1,
+             budget: SuiteBudget = GENEROUS) -> SuitePlan:
+        return SuitePlan(cases=tuple(cases), arms=arms, repeats=repeats, budget=budget)
+
+    def outcomes(self) -> dict[str, RunOutcome]:
+        return {record.key.run_id: record.outcome for record in self.store.load_records()}
+
+    def test_each_run_is_graded_recorded_and_its_work_tree_removed(self) -> None:
+        stop: StopReason = self.runner.run(self.plan([self.case("fixes", "fix"), self.case("idles", "noop")]))
+
+        self.assertEqual(stop, StopReason.FINISHED)
+        self.assertEqual(
+            self.outcomes(),
+            {
+                "fixes__no_skill__r1": RunOutcome.PASSED, "fixes__new_skill__r1": RunOutcome.PASSED,
+                "idles__no_skill__r1": RunOutcome.FAILED, "idles__new_skill__r1": RunOutcome.FAILED,
+            },
+        )
+        failed: RunRecord = next(record for record in self.store.load_records() if record.key.case == "idles")
+        self.assertEqual(failed.failed_checks, ("answer-is-fixed",))
+        self.assertEqual(failed.cost_usd, 0.2)
+        self.assertTrue(self.store.transcript_file("fixes__no_skill__r1").is_file())
+        self.assertTrue(self.store.metrics_file("fixes__no_skill__r1").is_file())
+        self.assertTrue(self.store.grade_file("fixes__no_skill__r1").is_file())
+        self.assertIn("+fixed", self.store.tree_changes_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
+        self.assertIn("?? answer.txt", self.store.tree_status_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
+        self.assertEqual(list(self.store.work_root.iterdir()), [])
+
+    def test_the_record_tells_who_spawned_what_on_which_model(self) -> None:
+        self.runner.run(self.plan([self.case("delegates", "delegate", expectation=DelegationExpectation.WORTHWHILE)], arms=(Arm.NEW_SKILL,)))
+
+        record: RunRecord = self.store.load_records()[0]
+        self.assertEqual(record.outcome, RunOutcome.PASSED)
+        self.assertEqual(record.spawn_count, 1)
+        self.assertEqual(record.subagent_models, ("claude-haiku-5-5",))
+        self.assertEqual(record.parent_context_peak_tokens, 4010)
+        self.assertEqual({spend.model: spend.cost_usd for spend in record.spend_by_model}, {"claude-opus-5-5": 0.4, "claude-haiku-5-5": 0.1})
+        self.assertEqual(record.delegation_expectation, DelegationExpectation.WORTHWHILE)
+
+    def test_running_again_continues_instead_of_repeating_finished_runs(self) -> None:
+        plan: SuitePlan = self.plan([self.case("fixes", "fix")], repeats=2)
+        self.runner.run(self.plan([self.case("fixes-first", "fix")]))
+        self.runner.run(plan)
+        records_after_first_pass: int = len(self.store.load_records())
+
+        stop: StopReason = self.runner.run(plan)
+
+        self.assertEqual(stop, StopReason.FINISHED)
+        self.assertEqual(len(self.store.load_records()), records_after_first_pass)
+
+    def test_the_batch_stops_at_its_run_budget_and_at_its_cost_budget(self) -> None:
+        cases: list[EvalCase] = [self.case("a", "fix"), self.case("b", "fix")]
+
+        by_runs: StopReason = self.runner.run(self.plan(cases, budget=SuiteBudget(max_runs=3, max_cost_usd=100.0)))
+        self.assertEqual(by_runs, StopReason.RUN_BUDGET_SPENT)
+        self.assertEqual(len(self.store.load_records()), 3)
+
+        shutil.rmtree(self.root / "runs")
+        by_cost: StopReason = self.runner.run(self.plan(cases, budget=SuiteBudget(max_runs=100, max_cost_usd=1.0)))
+        self.assertEqual(by_cost, StopReason.COST_BUDGET_SPENT)
+        self.assertEqual(len(self.store.load_records()), 2)
+
+    def test_three_rate_limited_runs_in_a_row_stop_the_batch_and_are_retried_later(self) -> None:
+        cases: list[EvalCase] = [self.case(f"limited-{index}", "rate-limit") for index in range(3)]
+
+        stop: StopReason = self.runner.run(self.plan(cases))
+
+        self.assertEqual(stop, StopReason.RATE_LIMITED)
+        self.assertEqual(list(self.outcomes().values()), [RunOutcome.RATE_LIMITED] * 3)
+
+    def test_a_harness_failure_stops_the_batch_at_once(self) -> None:
+        stop: StopReason = self.runner.run(self.plan([self.case("crashes", "crash"), self.case("fixes", "fix")]))
+
+        self.assertEqual(stop, StopReason.HARNESS_ERROR)
+        self.assertEqual(self.outcomes(), {"crashes__no_skill__r1": RunOutcome.HARNESS_ERROR})
+
+    def test_a_run_past_its_time_limit_counts_as_limit_reached_not_as_a_failure(self) -> None:
+        self.runner.run(self.plan([self.case("hangs", "hang", timeout_seconds=1)], arms=(Arm.NO_SKILL,)))
+
+        record: RunRecord = self.store.load_records()[0]
+        self.assertEqual(record.outcome, RunOutcome.LIMIT_REACHED)
+        self.assertEqual(record.end_state, EndState.TIMEOUT)
+        self.assertEqual(record.failed_checks, ("answer-is-fixed",))
+
+    def test_the_single_agent_arm_runs_without_the_delegation_tool(self) -> None:
+        self.runner.run(self.plan([self.case("fixes", "fix")], arms=(Arm.NO_DELEGATION,)))
+
+        self.assertEqual(self.outcomes(), {"fixes__no_delegation__r1": RunOutcome.PASSED})
+        transcript: str = self.store.transcript_file("fixes__no_delegation__r1").read_text(encoding="utf-8")
+        self.assertNotIn('"Agent"', transcript.splitlines()[0])
+
+    def test_a_session_whose_skills_do_not_match_its_arm_is_a_harness_error(self) -> None:
+        leaky_config: Path = make_config_source(self.root / "leaky")
+        (leaky_config / "skills" / EVALUATED_SKILL_NAME).mkdir()
+        (leaky_config / "skills" / EVALUATED_SKILL_NAME / "SKILL.md").write_text("# Left installed\n", encoding="utf-8")
+        leaky_snapshot: ConfigSnapshot = take_config_snapshot(leaky_config, self.root / "snapshots", "another-skill")
+
+        stop: StopReason = self.runner_with(leaky_snapshot).run(self.plan([self.case("fixes", "fix")], arms=(Arm.NO_SKILL,)))
+
+        self.assertEqual(stop, StopReason.HARNESS_ERROR)
+        self.assertEqual(self.store.load_records()[0].failed_checks, ("arm-integrity",))
+
+    def test_a_broken_grading_script_is_recorded_as_such_and_the_run_is_repeated_next_time(self) -> None:
+        case: EvalCase = self.case("broken-grader", "fix")
+        (case.directory / "graders" / "grade.py").write_text("raise SystemExit(4)\n", encoding="utf-8")
+
+        self.runner.run(self.plan([case], arms=(Arm.NO_SKILL,)))
+        self.runner.run(self.plan([case], arms=(Arm.NO_SKILL,)))
+
+        self.assertEqual([record.outcome for record in self.store.load_records()], [RunOutcome.GRADING_ERROR] * 2)
+        self.assertIn("exited with 4", self.store.grading_error_file("broken-grader__no_skill__r1").read_text(encoding="utf-8"))
+
+
+class SuiteIdentityTest(unittest.TestCase):
+    def test_a_batch_cannot_be_continued_under_a_different_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            store: RunStore = RunStore(Path(scratch) / "suite")
+            identity: SuiteIdentity = SuiteIdentity(
+                harness="claude-code", harness_version="2.1.335", model="claude-opus-5-5", effort="xhigh",
+                config_snapshot_id="abc123abc123", price_basis="claude-code-list-price", permission_mode="dontAsk",
+                reads_user_configuration=True,
+            )
+            store.bind_identity(identity)
+            store.bind_identity(identity)
+
+            self.assertEqual(store.read_identity(), identity)
+            with self.assertRaises(SuiteIdentityMismatch):
+                store.bind_identity(SuiteIdentity(**{**identity.__dict__, "model": "claude-fable-5-2"}))
+
+
+if __name__ == "__main__":
+    unittest.main()
