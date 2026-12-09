@@ -39,10 +39,13 @@ def tool_use(tool_use_id: str, name: str, tool_input: dict[str, object]) -> dict
     return {"type": "tool_use", "id": tool_use_id, "name": name, "input": tool_input}
 
 
-def result_line(subtype: str = "success", is_error: bool = False, api_error_status: int | None = None) -> str:
+def result_line(
+    subtype: str = "success", is_error: bool = False, api_error_status: int | None = None,
+    text: str = "All done.", num_turns: int = 7,
+) -> str:
     return json.dumps({
         "type": "result", "subtype": subtype, "is_error": is_error, "api_error_status": api_error_status,
-        "num_turns": 7, "duration_ms": 4200, "result": "All done.", "total_cost_usd": 0.75,
+        "num_turns": num_turns, "duration_ms": 4200, "result": text, "total_cost_usd": 0.75,
         "permission_denials": [{"tool_name": "Bash"}],
         "modelUsage": {
             PARENT_MODEL: {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 30,
@@ -124,6 +127,31 @@ class TranscriptParsingTest(unittest.TestCase):
         for subtype, expected in expectations.items():
             with self.subTest(subtype=subtype):
                 self.assertEqual(parse_transcript([result_line(subtype=subtype)], timed_out=False).end_state, expected)
+
+    def test_a_run_that_was_woken_by_its_subagent_ends_with_several_results(self) -> None:
+        lines: list[str] = [
+            init_line(skills=["grilling"]),
+            assistant_line([tool_use("toolu_spawn", "Agent", {"subagent_type": "Explore"})]),
+            json.dumps({"type": "system", "subtype": "task_started", "tool_use_id": "toolu_spawn", "is_backgrounded": True}),
+            init_line(skills=[]),
+            result_line(text="Waiting for the subagent.", num_turns=2),
+            result_line(text="Here is what it found.", num_turns=1),
+        ]
+
+        metrics: RunMetrics = parse_transcript(lines, timed_out=False)
+
+        self.assertEqual(metrics.end_state, EndState.COMPLETED)
+        self.assertEqual(metrics.num_turns, 3)
+        self.assertEqual(metrics.duration_ms, 8400)
+        self.assertEqual(metrics.total_cost_usd, 0.75)
+        self.assertEqual(metrics.final_message, "Here is what it found.")
+        self.assertEqual(metrics.available_skills, ("grilling",))
+        self.assertTrue(metrics.subagent_runs[0].background)
+
+    def test_a_limit_reached_in_any_turn_marks_the_run_even_if_a_later_turn_succeeds(self) -> None:
+        lines: list[str] = [result_line(subtype="error_max_turns"), result_line()]
+
+        self.assertEqual(parse_transcript(lines, timed_out=False).end_state, EndState.MAX_TURNS)
 
     def test_a_run_without_a_result_message_is_an_execution_error(self) -> None:
         self.assertEqual(parse_transcript([init_line()], timed_out=False).end_state, EndState.EXECUTION_ERROR)

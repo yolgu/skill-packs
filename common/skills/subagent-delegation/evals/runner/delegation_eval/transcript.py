@@ -9,7 +9,14 @@ Facts the parsing relies on, from the Claude Code headless documentation:
 - Assistant messages that share a `message.id` belong to one model request and repeat
   its usage, so a request is counted once.
 - Per-request input and cache token counts are accurate; per-request output counts are
-  placeholders. Totals and costs therefore come from the final `result` message.
+  placeholders. Totals and costs therefore come from the `result` messages.
+
+Seen on Claude Code 2.1.335:
+- A subagent is started in the background even when the call does not ask for it. The
+  parent's turn ends, and the subagent's completion starts another turn, so one run
+  can end with several `result` messages. Cost and per-model usage on each are session
+  totals; turn counts and durations are per turn.
+- The session lists its delegation tool as `Task`; the call itself is named `Agent`.
 """
 
 import dataclasses
@@ -112,7 +119,8 @@ def parse_transcript(lines: Iterable[str], timed_out: bool) -> RunMetrics:
 class _TranscriptReader:
     def __init__(self) -> None:
         self._init: dict[str, object] = {}
-        self._result: dict[str, object] | None = None
+        self._results: list[dict[str, object]] = []
+        self._backgrounded_tool_use_ids: set[str] = set()
         self._seen_tool_use_ids: set[str] = set()
         self._spawn_inputs: dict[str, dict[str, object]] = {}
         self._spawn_is_nested: dict[str, bool] = {}
@@ -144,12 +152,16 @@ class _TranscriptReader:
         elif event_type == "assistant":
             self._read_assistant_event(event)
         elif event_type == "result":
-            self._result = event
+            self._results.append(event)
 
     def _read_system_event(self, event: dict[str, object]) -> None:
         subtype: object = event.get("subtype")
         if subtype == "init":
-            self._init = event
+            self._init = self._init or event
+        elif subtype == "task_started":
+            tool_use_id: str | None = _text(event.get("tool_use_id"))
+            if tool_use_id is not None and event.get("is_backgrounded") is True:
+                self._backgrounded_tool_use_ids.add(tool_use_id)
         elif subtype == "api_retry":
             if event.get("error") == RATE_LIMIT_ERROR or event.get("error_status") == RATE_LIMIT_STATUS:
                 self._rate_limit_retry_count += 1
@@ -211,7 +223,7 @@ class _TranscriptReader:
                 self._sleep_wait_count += 1
 
     def to_metrics(self, timed_out: bool) -> RunMetrics:
-        result: dict[str, object] = self._result or {}
+        result: dict[str, object] = self._results[-1] if self._results else {}
         end_state: EndState = self._end_state(timed_out)
         return RunMetrics(
             end_state=end_state,
@@ -230,8 +242,8 @@ class _TranscriptReader:
             rate_limit_retry_count=self._rate_limit_retry_count,
             permission_denial_count=len(_items(result.get("permission_denials"))),
             unparsed_line_count=self._unparsed_line_count,
-            num_turns=_optional_integer(result.get("num_turns")),
-            duration_ms=_optional_integer(result.get("duration_ms")),
+            num_turns=self._sum_over_turns("num_turns"),
+            duration_ms=self._sum_over_turns("duration_ms"),
             total_cost_usd=_optional_number(result.get("total_cost_usd")),
             spend_by_model=_spend_by_model(_mapping(result.get("modelUsage"))),
             final_message=_text(result.get("result")) or self._last_parent_text,
@@ -240,16 +252,23 @@ class _TranscriptReader:
     def _end_state(self, timed_out: bool) -> EndState:
         if timed_out:
             return EndState.TIMEOUT
-        if self._result is None:
+        if not self._results:
             return EndState.EXECUTION_ERROR
-        subtype: object = self._result.get("subtype")
-        if subtype == "success" and self._result.get("is_error") is not True:
-            return EndState.COMPLETED
-        if subtype == "error_max_turns":
+        subtypes: list[object] = [result.get("subtype") for result in self._results]
+        if "error_max_turns" in subtypes:
             return EndState.MAX_TURNS
-        if subtype == "error_max_budget_usd":
+        if "error_max_budget_usd" in subtypes:
             return EndState.MAX_BUDGET
+        last_result: dict[str, object] = self._results[-1]
+        if last_result.get("subtype") == "success" and last_result.get("is_error") is not True:
+            return EndState.COMPLETED
         return EndState.EXECUTION_ERROR
+
+    def _sum_over_turns(self, field: str) -> int | None:
+        """Turn counts and durations are reported per turn; a run's value is their sum."""
+        if not self._results:
+            return None
+        return sum(_integer(result.get(field)) for result in self._results)
 
     def _hit_rate_limit(self, result: dict[str, object]) -> bool:
         return result.get("api_error_status") == RATE_LIMIT_STATUS or self._last_assistant_error == RATE_LIMIT_ERROR
@@ -262,7 +281,7 @@ class _TranscriptReader:
                 description=_text(tool_input.get("description")),
                 requested_model=_text(tool_input.get("model")),
                 observed_models=tuple(self._models_by_parent.get(tool_use_id, [])),
-                background=tool_input.get("run_in_background") is True,
+                background=tool_input.get("run_in_background") is True or tool_use_id in self._backgrounded_tool_use_ids,
                 nested=self._spawn_is_nested[tool_use_id],
             )
             for tool_use_id, tool_input in self._spawn_inputs.items()
