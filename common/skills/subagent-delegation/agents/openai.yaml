@@ -1,0 +1,5 @@
+interface:
+  display_name: "Subagent Delegation"
+  short_description: "Decide when to delegate, brief delegates well, and verify what returns"
+policy:
+  allow_implicit_invocation: true

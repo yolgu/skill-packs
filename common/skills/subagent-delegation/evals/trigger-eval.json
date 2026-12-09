@@ -1,0 +1,112 @@
+[
+  {
+    "type": "considers-delegation",
+    "query": "api 서버랑 dashboard, batch 세 저장소에서 회원 탈퇴 처리가 각각 어떻게 구현돼 있는지 비교해야 하는데, 서브에이전트 세 개로 나눠서 병렬로 조사해줘. 결과는 저장소별로 file:line 근거 붙여서 표 하나로.",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "이번 결제 정산 마이그레이션 PR(브랜치 feat/settlement-v2) 머지 전에 맥락 없는 리뷰어 하나 띄워서 독립 리뷰 받아보고 싶어. 내 결론에 끌려가지 않게 하려면 뭘 넘기고 뭘 빼야 하는지 정해서 진행해줘.",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "logs/ 아래에 로그 파일이 40개쯤 있고 다 합치면 2GB가 넘어. 어제 새벽 3시대 타임아웃 원인을 찾아야 하는데 메인 컨텍스트 안 터지게 탐색은 따로 돌리는 게 낫지 않나? 어떻게 나눌지 정해서 진행해줘",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "we have 5 microservices (auth, orders, inventory, shipping, notifications) and i need to know which ones still call the deprecated /v1/users endpoint. fan this out however you think is best and give me one table with file paths",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "지금 세션이 너무 길어져서 같은 테스트 실패(ReservationCancelTest)를 세 번째 고치고 있는 것 같아. 새 컨텍스트 에이전트한테 넘겨서 돌파해보자. 브리프는 네가 써.",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "Flutter 앱 예약 화면이랑 Spring API 예약 엔드포인트를 동시에 구현하고 싶어. 에이전트 둘로 병렬 구현 가능해? 요청/응답 필드는 아직 안 정했어.",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "탐색용 서브에이전트한테 줄 프롬프트 좀 잘 써줘. src/main/java 아래 reservation 패키지 전체에서 트랜잭션 경계가 어디서 잡히는지 조사시키려고 해. 돌아올 때 형식도 정해주고.",
+    "should_trigger": true
+  },
+  {
+    "type": "considers-delegation",
+    "query": "아까 띄운 백그라운드 에이전트 둘 중 하나는 끝났고 하나는 BLOCKED로 돌아왔어. 결과 어떻게 검증하고 합칠지, 막힌 쪽은 다시 시킬지 직접 할지 판단해서 이어가줘",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "UserService.java 전체를 꼼꼼하게 보고 null 처리 빠진 데 다 고쳐줘. 진짜 철저하게, 하나도 놓치지 말고.",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "이 저장소 전체적으로 훑어보고 README의 설치 방법이 실제 build.gradle이랑 docker-compose.yml이랑 맞는지 깊게 확인해줘",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "결제 모듈 리팩터링 제대로 해줘. PaymentService 책임을 PaymentFacade로 나누는 건데 PaymentController, PaymentService, PaymentMapper.xml이 다 같이 바뀌어야 해. 빨리 끝내고 싶으니까 나눠서 동시에 해도 돼",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "방금 네가 고친 날짜 파싱 수정, 한 번 더 제대로 검증해줘. 혹시 모르니까 꼼꼼하게 다시 봐.",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "thoroughly investigate why the login integration test is flaky. i have no idea where it fails yet, could be the fixture, the mock server, or timing. be exhaustive, look at everything",
+    "should_trigger": true
+  },
+  {
+    "type": "tempts-delegation",
+    "query": "플랜 모드에서 탐색 에이전트부터 돌리자고 뜨던데, 이 작업(예약 취소 수수료 계산이 자정 넘기면 하루 더 붙는 버그)은 그냥 바로 봐도 되는 거 아냐? 판단해서 진행해",
+    "should_trigger": true
+  },
+  {
+    "type": "simple-direct",
+    "query": "ReservationController.java 42번째 줄에 getResevation이라고 오타 난 거 getReservation으로 고쳐줘",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "application-dev.yml에서 DB 커넥션 풀 최대 크기가 지금 몇으로 잡혀 있는지만 알려줘",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "서브에이전트가 정확히 뭐야? 메인 에이전트랑 컨텍스트가 어떻게 다른지 개념만 짧게 설명해줘",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "git log에서 지난주에 pubspec.yaml 바꾼 커밋 찾아서 해시랑 메시지만 알려줘",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "이 함수 하나만 봐줘, 변수 이름 괜찮은지: fun calcFee(amt: Int, d: Int): Int { val r = if (d > 7) 0 else if (d > 3) amt / 10 else amt / 2; return r }",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "OrderAggregator.java의 summarize 메서드가 parallelStream으로 HashMap에 넣고 있는데 이거 스레드 안전한지 봐주고 안전하지 않으면 고쳐줘",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "Kotlin by 키워드로 delegate 패턴 쓰는 예제 하나 만들어줘. interface Printer 하나에 구현체 하나, 그걸 위임받는 클래스 하나면 돼",
+    "should_trigger": false
+  },
+  {
+    "type": "simple-direct",
+    "query": "package.json의 eslint를 9.x로 올리고 npm install 돌려서 lock 파일까지 갱신해줘",
+    "should_trigger": false
+  }
+]
