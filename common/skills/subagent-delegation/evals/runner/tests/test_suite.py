@@ -1,3 +1,4 @@
+import dataclasses
 import shutil
 import tempfile
 import unittest
@@ -9,7 +10,14 @@ from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
 from delegation_eval.suite import StopReason, SuiteBudget, SuitePlan, SuiteRunner
 from delegation_eval.transcript import EndState
-from tests.support import EVALUATED_SKILL_NAME, make_case, make_config_source, make_harness, make_skill_package
+from tests.support import (
+    EVALUATED_SKILL_NAME,
+    make_case,
+    make_config_source,
+    make_harness,
+    make_prior_conversation,
+    make_skill_package,
+)
 
 GENEROUS: SuiteBudget = SuiteBudget(max_runs=100, max_cost_usd=100.0)
 
@@ -61,6 +69,19 @@ class SuiteRunTest(unittest.TestCase):
         self.assertIn("+fixed", self.store.tree_changes_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
         self.assertIn("?? answer.txt", self.store.tree_status_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
         self.assertEqual(list(self.store.work_root.iterdir()), [])
+
+    def test_a_case_with_a_prior_conversation_resumes_it_and_keeps_only_the_runs_own_changes(self) -> None:
+        plain_case: EvalCase = self.case("resumes", "recall")
+        case: EvalCase = dataclasses.replace(plain_case, prior_conversation=make_prior_conversation(plain_case.directory))
+
+        stop: StopReason = self.runner.run(self.plan([case], arms=(Arm.NEW_SKILL,)))
+
+        self.assertEqual(stop, StopReason.FINISHED)
+        self.assertEqual(self.outcomes(), {"resumes__new_skill__r1": RunOutcome.PASSED})
+        self.assertEqual(self.store.final_message_file("resumes__new_skill__r1").read_text(encoding="utf-8"), "README를 고쳤습니다.")
+        changes: str = self.store.tree_changes_file("resumes__new_skill__r1").read_text(encoding="utf-8")
+        self.assertIn("+fixed", changes)
+        self.assertNotIn("README.md", changes)
 
     def test_the_record_tells_who_spawned_what_on_which_model(self) -> None:
         self.runner.run(self.plan([self.case("delegates", "delegate", expectation=DelegationExpectation.WORTHWHILE)], arms=(Arm.NEW_SKILL,)))

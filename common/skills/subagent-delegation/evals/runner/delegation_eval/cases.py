@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from delegation_eval.prior_conversation import PriorConversation
+
 
 class CaseKind(StrEnum):
     PAST_TASK = "past-task"
@@ -26,6 +28,7 @@ class RunLimits:
     max_cost_usd: float
 
 
+FILES_DIR_NAME: str = "files"
 FIXTURE_SKILL_TEMPLATE_FILE: str = "SKILL.template.md"
 SKILL_FILE_NAME: str = "SKILL.md"
 
@@ -49,7 +52,8 @@ class EvalCase:
     delegation_expectation: DelegationExpectation
     in_tier1: bool
     fixture_skills: tuple[FixtureSkill, ...]
+    prior_conversation: PriorConversation | None
 
     @property
     def files_dir(self) -> Path:
-        return self.directory / "files"
+        return self.directory / FILES_DIR_NAME

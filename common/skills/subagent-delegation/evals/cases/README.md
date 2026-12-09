@@ -11,6 +11,9 @@
 ├── eval.yaml            # 이 평가 도구만 읽는 설정
 ├── place-files.sh       # claude plugin eval이 입력 파일을 놓을 때 쓰는 스크립트
 ├── files/               # 실행을 시작할 때의 작업 폴더 내용
+├── prior-conversation/  # (선택) 실행이 이어받는 앞선 대화
+│   ├── conversation.yaml
+│   └── before/          # 앞선 대화가 고친 파일의, 고치기 전 내용
 └── graders/
     ├── 01-....md        # 통과 조건을 한 문장씩 적은 파일 (claude plugin eval용)
     ├── grade.py         # 결정론적 채점 스크립트
@@ -24,12 +27,42 @@
 
 ## 실행할 때 일어나는 일
 
-1. 실행 스크립트가 `files/`의 내용을 새 작업 폴더에 복사하고, `eval.yaml`의 픽스처 스킬을 그 안에 만들어 넣은 뒤, git 저장소로 만들어 커밋 하나를 둡니다. 에이전트가 보는 것은 이 작업 폴더뿐입니다.
+1. 실행 스크립트가 `files/`의 내용을 새 작업 폴더에 복사하고, `eval.yaml`의 픽스처 스킬을 그 안에 만들어 넣은 뒤, git 저장소로 만들어 커밋 하나를 둡니다. 앞선 대화가 있는 과제는 아래 "prior-conversation/"에 적은 상태로 시작합니다. 에이전트가 보는 것은 이 작업 폴더뿐입니다.
 2. 그 작업 폴더에서 헤드리스 세션을 띄워 `prompt.md`의 요청문을 줍니다.
 3. 세션이 끝나면 실행 기록에서 지표를 뽑고 `graders/grade.py`를 돌립니다.
 4. 채점이 끝나면 작업 폴더를 지웁니다.
 
 `graders/`, `case.yaml`, `eval.yaml`, `prompt.md`는 작업 폴더에 복사되지 않습니다. `files/` 안에는 이것이 평가라는 사실, 심어 둔 결함의 위치, 채점 방식을 짐작하게 하는 글을 넣지 않습니다.
+
+## prior-conversation/ (선택)
+
+세션이 자기가 앞서 한 일을 두고 무엇을 하는지 재는 과제는 빈 대화에서 시작할 수 없습니다. 직접 끝낸 고위험 변경에 독립 리뷰어를 붙이는지, 여러 번 실패한 뒤 고착을 어떻게 푸는지가 그런 과제입니다. 이런 과제는 앞선 대화를 이 폴더에 적어 두고, 실행은 그 대화를 이어받아 `prompt.md`의 요청문을 다음 사용자 메시지로 받습니다.
+
+```yaml
+turns:
+  - user: |
+      사용자가 앞서 한 요청
+  - assistant:
+      - say: 도구 호출 앞에 한 말
+      - read: docshare/documents.py
+      - write: docshare/policy.py
+      - run:
+          command: python3 -m unittest discover -s tests -t .
+          output: |
+            Ran 32 tests in 0.006s
+
+            OK
+      - say: 턴을 닫는 말
+```
+
+- 턴은 `user`로 시작해 번갈아 나오고 `assistant`로 끝납니다. `assistant` 턴은 `say`로 끝나고, `say` 두 개를 잇달아 두지 않습니다.
+- 경로는 작업 폴더 기준 상대 경로입니다. `write`가 쓴 내용은 따로 적지 않습니다. `files/`에 있는 그 파일의 내용이 세션이 쓴 내용입니다.
+- 세션이 고친 파일의 고치기 전 내용은 `before/`에 같은 경로로 둡니다. `before/`에 없는 `write` 대상은 세션이 새로 만든 파일입니다. `before/`에는 `write`가 쓰는 파일만 둘 수 있습니다.
+- `read`의 결과는 대화의 그 시점 내용입니다. `write`보다 앞이면 고치기 전 내용, 뒤면 `files/`의 내용입니다.
+- 실행용 작업 폴더에는 고치기 전 상태가 커밋돼 있고, 세션이 쓴 것은 커밋하지 않은 변경으로 남아 있습니다. 그래서 세션은 `git status`와 `git diff`로 자기 변경을 볼 수 있습니다.
+- 이 형식은 하네스와 무관합니다. Claude Code용 실행은 이것을 세션 파일로 만들어 설정 폴더에 넣고 `--resume`으로 이어받습니다. 세션 파일에는 대화 메시지만 들어가며, 그 형식을 아는 코드는 `runner/delegation_eval/claude_code_session.py` 하나입니다.
+- 실행 결과로 저장하는 변경 패치에는 이어받은 뒤에 바뀐 것만 들어갑니다. 비용과 턴 수도 이어받은 뒤의 값입니다.
+- `claude plugin eval`은 앞선 대화를 모릅니다. 이 폴더가 있는 과제는 이 평가 도구로만 돌립니다.
 
 ## prompt.md
 

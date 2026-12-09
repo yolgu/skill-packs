@@ -95,6 +95,7 @@ def run_one(
         fixture_skills=(),
         snapshot=snapshot,
         skill_package_dir=SKILL_PACKAGE_DIR,
+        prior_conversation=None,
     )
     try:
         observer: TriggerObserver = TriggerObserver(SKILL_PACKAGE_DIR.name)

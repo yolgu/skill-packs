@@ -7,6 +7,7 @@ from pathlib import Path
 from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseKind, DelegationExpectation, EvalCase, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness
+from delegation_eval.prior_conversation import AssistantTurn, PriorConversation, ReadFile, RunCommand, Say, UserTurn, WriteFile
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord
 from delegation_eval.transcript import EndState, ModelSpend
 
@@ -81,6 +82,32 @@ def make_case(
         delegation_expectation=expectation,
         in_tier1=True,
         fixture_skills=(),
+        prior_conversation=None,
+    )
+
+
+def make_prior_conversation(case_dir: Path) -> PriorConversation:
+    """Earlier turns in which the session rewrote the case's README.md and created notes/plan.md."""
+    before_dir: Path = case_dir / "prior-conversation" / "before"
+    before_dir.mkdir(parents=True)
+    (before_dir / "README.md").write_text("An older project.\n", encoding="utf-8")
+    (case_dir / "files" / "notes").mkdir()
+    (case_dir / "files" / "notes" / "plan.md").write_text("Plan.\n", encoding="utf-8")
+    return PriorConversation(
+        turns=(
+            UserTurn(text="README를 고쳐 주세요."),
+            AssistantTurn(steps=(
+                Say(text="먼저 읽겠습니다."),
+                ReadFile(path="README.md"),
+                WriteFile(path="README.md"),
+                WriteFile(path="notes/plan.md"),
+                RunCommand(command="cat README.md", output="A tiny project."),
+                ReadFile(path="README.md"),
+                Say(text="README를 고쳤습니다."),
+            )),
+        ),
+        before_dir=before_dir,
+        after_dir=case_dir / "files",
     )
 
 

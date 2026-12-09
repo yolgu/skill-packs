@@ -21,7 +21,8 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
         self.root: Path = Path(self._scratch.name).resolve()
         self.harness: ClaudeCodeHarness = make_harness(self.root)
         self.workspace: RunWorkspace = RunWorkspace(
-            root=self.root, tree_dir=self.root / "tree", config_dir=self.root / "config", temp_dir=self.root / "tmp"
+            root=self.root, tree_dir=self.root / "tree", config_dir=self.root / "config", temp_dir=self.root / "tmp",
+            start_tree_id="",
         )
 
     def test_the_command_carries_the_request_limits_and_runs_without_prompts_or_servers(self) -> None:
@@ -37,6 +38,15 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
         self.assertIn("--strict-mcp-config", command)
         self.assertNotIn("--bare", command)
         self.assertEqual(command[command.index("--allowedTools") + 1:], list(TOOLS))
+
+    def test_a_session_to_resume_is_named_ahead_of_the_tool_list(self) -> None:
+        command: list[str] = self.harness.command(
+            RunRequest(prompt="p", limits=LIMITS, allowed_tools=TOOLS, arm=Arm.NEW_SKILL, resume_session_id="session-1")
+        )
+
+        self.assertEqual(command[command.index("--resume") + 1], "session-1")
+        self.assertEqual(command[command.index("--allowedTools") + 1:], list(TOOLS))
+        self.assertNotIn("--resume", self.harness.command(RunRequest(prompt="p", limits=LIMITS, allowed_tools=TOOLS, arm=Arm.NEW_SKILL)))
 
     def test_the_single_agent_arm_removes_the_delegation_tool(self) -> None:
         command: list[str] = self.harness.command(RunRequest(prompt="p", limits=LIMITS, allowed_tools=TOOLS, arm=Arm.NO_DELEGATION))

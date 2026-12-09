@@ -91,10 +91,16 @@ class SuiteRunner:
             fixture_skills=case.fixture_skills,
             snapshot=self.snapshot,
             skill_package_dir=self.skill_package_dir if key.arm.includes_skill else None,
+            prior_conversation=case.prior_conversation,
         )
         try:
+            resume_session_id: str | None = (
+                None if case.prior_conversation is None
+                else self.harness.install_prior_conversation(case.prior_conversation, workspace)
+            )
             request: RunRequest = RunRequest(
-                prompt=case.prompt, limits=case.limits, allowed_tools=case.allowed_tools, arm=key.arm
+                prompt=case.prompt, limits=case.limits, allowed_tools=case.allowed_tools, arm=key.arm,
+                resume_session_id=resume_session_id,
             )
             process: ProcessOutcome = run_headless(
                 command=self.harness.command(request),
@@ -108,7 +114,7 @@ class SuiteRunner:
             self.store.write_metrics(run_id, metrics)
             self.store.tree_status_file(run_id).write_text(read_tree_status(workspace.tree_dir), encoding="utf-8")
             outcome, failed_checks = self._judge(case, key, metrics, workspace)
-            self.store.tree_changes_file(run_id).write_text(read_tree_changes(workspace.tree_dir), encoding="utf-8")
+            self.store.tree_changes_file(run_id).write_text(read_tree_changes(workspace), encoding="utf-8")
             return _record(case, key, outcome, failed_checks, metrics, process, self.skill_package_dir.name)
         finally:
             remove_run_workspace(workspace)

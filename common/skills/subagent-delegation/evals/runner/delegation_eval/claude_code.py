@@ -8,10 +8,13 @@ configuration (it is not a `--bare` run), takes it from the run's own copy throu
 import os
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import RunLimits
+from delegation_eval.claude_code_session import install_prior_conversation
+from delegation_eval.prior_conversation import PriorConversation
 from delegation_eval.workspace import RunWorkspace
 
 HARNESS_NAME: str = "claude-code"
@@ -36,6 +39,7 @@ class RunRequest:
     limits: RunLimits
     allowed_tools: tuple[str, ...]
     arm: Arm
+    resume_session_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,11 +78,19 @@ class ClaudeCodeHarness:
             "--max-budget-usd", str(request.limits.max_cost_usd),
             "--permission-mode", PERMISSION_MODE,
             "--strict-mcp-config",
-            "--allowedTools", *allowed_tools,
         ]
+        if request.resume_session_id is not None:
+            command.extend(["--resume", request.resume_session_id])
+        command.extend(["--allowedTools", *allowed_tools])
         if not request.arm.allows_delegation:
             command.extend(["--disallowedTools", DELEGATION_TOOL_NAME])
         return command
+
+    def install_prior_conversation(self, conversation: PriorConversation, workspace: RunWorkspace) -> str:
+        """Give the run the case's earlier turns; returns the session ID the run must resume."""
+        return install_prior_conversation(
+            conversation, workspace, model=self.model, harness_version=PINNED_VERSION, now=datetime.now(timezone.utc)
+        )
 
     def environment(self, workspace: RunWorkspace) -> dict[str, str]:
         """Only named variables pass through, so a run cannot inherit the launching session's state."""

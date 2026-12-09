@@ -8,6 +8,7 @@ in the documented stream-json shape and, in some scenarios, changing the work tr
 
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -40,6 +41,15 @@ def values_after(arguments: list[str], flag: str) -> list[str]:
 def skill_names() -> list[str]:
     roots: list[Path] = [Path(os.environ["CLAUDE_CONFIG_DIR"]) / "skills", Path.cwd() / ".claude" / "skills"]
     return sorted(path.name for root in roots if root.is_dir() for path in root.iterdir() if path.is_dir())
+
+
+def resumed_session_file(arguments: list[str]) -> Path | None:
+    """Where the real CLI looks for the session named by `--resume`: under the work folder's project name."""
+    session_ids: list[str] = values_after(arguments, "--resume")
+    if not session_ids:
+        return None
+    project_name: str = re.sub(r"[^A-Za-z0-9]", "-", str(Path.cwd()))
+    return Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / project_name / f"{session_ids[0]}.jsonl"
 
 
 def assistant(model: str, block: dict[str, object], parent_tool_use_id: str | None = None, context_tokens: int = 1000) -> None:
@@ -92,6 +102,22 @@ def play_delegate(model: str) -> None:
     result(model, {model: 0.4, SUBAGENT_MODEL: 0.1})
 
 
+def play_recall(model: str) -> None:
+    """Fix the answer and close with the last thing the resumed conversation's assistant said."""
+    session_file: Path | None = resumed_session_file(sys.argv[1:])
+    last_text: str = "no earlier conversation"
+    if session_file is not None:
+        for line in session_file.read_text(encoding="utf-8").splitlines():
+            record: dict[str, object] = json.loads(line)
+            if record["type"] == "assistant":
+                for block in record["message"]["content"]:
+                    if block["type"] == "text":
+                        last_text = block["text"]
+    Path("answer.txt").write_text("fixed\n", encoding="utf-8")
+    assistant(model, {"type": "text", "text": last_text})
+    result(model, {model: 0.3}, text=last_text)
+
+
 def play_noop(model: str) -> None:
     assistant(model, {"type": "text", "text": "Nothing to change."})
     result(model, {model: 0.2}, text="Nothing to change.")
@@ -142,6 +168,7 @@ SCENARIOS: dict[str, Callable[[str], None]] = {
     "fix": play_fix,
     "delegate": play_delegate,
     "noop": play_noop,
+    "recall": play_recall,
     "hang": play_hang,
     "ignore-interrupt": play_ignore_interrupt,
     "rate-limit": play_rate_limit,
@@ -155,6 +182,10 @@ def main(arguments: list[str]) -> int:
     if "--version" in arguments:
         print(f"{VERSION} (Claude Code)")
         return 0
+    session_file: Path | None = resumed_session_file(arguments)
+    if session_file is not None and not session_file.is_file():
+        print(f"No conversation found with session ID: {session_file.stem}", file=sys.stderr)
+        return 1
     prompt: str = arguments[arguments.index("--print") + 1]
     model: str = arguments[arguments.index("--model") + 1]
     disallowed: set[str] = set(values_after(arguments, "--disallowedTools"))

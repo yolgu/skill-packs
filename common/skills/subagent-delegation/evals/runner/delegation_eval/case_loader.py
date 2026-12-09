@@ -6,12 +6,25 @@ from pathlib import Path
 import yaml
 
 from delegation_eval.cases import (
+    FILES_DIR_NAME,
     FIXTURE_SKILL_TEMPLATE_FILE,
     CaseKind,
     DelegationExpectation,
     EvalCase,
     FixtureSkill,
     RunLimits,
+)
+from delegation_eval.prior_conversation import (
+    AssistantStep,
+    AssistantTurn,
+    FileTimeline,
+    PriorConversation,
+    ReadFile,
+    RunCommand,
+    Say,
+    Turn,
+    UserTurn,
+    WriteFile,
 )
 
 SETTINGS_FENCE: str = "---"
@@ -20,6 +33,11 @@ EVAL_SETTING_KEYS: frozenset[str] = frozenset(
     {"kind", "delegation_expectation", "tier1", "max_cost_usd", "fixture_skills"}
 )
 FIXTURE_SKILL_KEYS: frozenset[str] = frozenset({"template_dir", "skill_name"})
+PRIOR_CONVERSATION_DIR: str = "prior-conversation"
+CONVERSATION_FILE: str = "conversation.yaml"
+BEFORE_DIR: str = "before"
+CONVERSATION_KEYS: frozenset[str] = frozenset({"turns"})
+RUN_STEP_KEYS: frozenset[str] = frozenset({"command", "output"})
 
 
 class CaseFormatError(Exception):
@@ -44,7 +62,7 @@ def load_case(case_dir: Path) -> EvalCase:
     prompt_settings, prompt = _read_prompt(case_dir / "prompt.md")
     eval_settings: dict[str, object] = _read_yaml_mapping(case_dir / "eval.yaml", EVAL_SETTING_KEYS)
     _require_matching_name(case_dir)
-    if not (case_dir / "files").is_dir():
+    if not (case_dir / FILES_DIR_NAME).is_dir():
         raise CaseFormatError(f"no files folder: {case_dir}")
     try:
         return EvalCase(
@@ -61,6 +79,7 @@ def load_case(case_dir: Path) -> EvalCase:
             delegation_expectation=DelegationExpectation(_text(eval_settings, "delegation_expectation", case_dir)),
             in_tier1=_boolean(eval_settings, "tier1", case_dir),
             fixture_skills=_fixture_skills(eval_settings.get("fixture_skills", []), case_dir),
+            prior_conversation=_prior_conversation(case_dir),
         )
     except ValueError as error:
         raise CaseFormatError(f"{case_dir}: {error}") from error
@@ -122,6 +141,109 @@ def _fixture_skills(raw_skills: object, case_dir: Path) -> tuple[FixtureSkill, .
             raise CaseFormatError(f"fixture skill has no {FIXTURE_SKILL_TEMPLATE_FILE}: {template_dir}")
         skills.append(FixtureSkill(template_dir=template_dir, skill_name=_text(raw_skill, "skill_name", case_dir)))
     return tuple(skills)
+
+
+def _prior_conversation(case_dir: Path) -> PriorConversation | None:
+    conversation_dir: Path = case_dir / PRIOR_CONVERSATION_DIR
+    if not conversation_dir.is_dir():
+        return None
+    conversation_file: Path = conversation_dir / CONVERSATION_FILE
+    settings: dict[str, object] = _read_yaml_mapping(conversation_file, CONVERSATION_KEYS)
+    conversation: PriorConversation = PriorConversation(
+        turns=_turns(settings.get("turns"), conversation_file),
+        before_dir=conversation_dir / BEFORE_DIR,
+        after_dir=case_dir / FILES_DIR_NAME,
+    )
+    _require_files_match(conversation, conversation_file)
+    return conversation
+
+
+def _turns(raw_turns: object, source: Path) -> tuple[Turn, ...]:
+    if not isinstance(raw_turns, list) or not raw_turns:
+        raise CaseFormatError(f"'turns' must be a list with at least one turn: {source}")
+    turns: tuple[Turn, ...] = tuple(_turn(raw_turn, source) for raw_turn in raw_turns)
+    for index, turn in enumerate(turns):
+        if isinstance(turn, UserTurn) != (index % 2 == 0):
+            raise CaseFormatError(f"turns must alternate between user and assistant, starting with the user: {source}")
+    if not isinstance(turns[-1], AssistantTurn):
+        raise CaseFormatError(f"the conversation must end with an assistant turn; the run's request comes next: {source}")
+    return turns
+
+
+def _turn(raw_turn: object, source: Path) -> Turn:
+    speaker, body = _single_entry(raw_turn, "a turn", source)
+    if speaker == "user":
+        if not isinstance(body, str) or not body.strip():
+            raise CaseFormatError(f"a user turn must be text: {source}")
+        return UserTurn(text=body.strip())
+    if speaker == "assistant":
+        return AssistantTurn(steps=_steps(body, source))
+    raise CaseFormatError(f"a turn is 'user' or 'assistant', not '{speaker}': {source}")
+
+
+def _steps(raw_steps: object, source: Path) -> tuple[AssistantStep, ...]:
+    """An assistant turn reads as text, tool calls, and closing text; text never follows text."""
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise CaseFormatError(f"an assistant turn must list at least one step: {source}")
+    steps: tuple[AssistantStep, ...] = tuple(_step(raw_step, source) for raw_step in raw_steps)
+    if not isinstance(steps[-1], Say):
+        raise CaseFormatError(f"an assistant turn must end with 'say': {source}")
+    if any(isinstance(first, Say) and isinstance(second, Say) for first, second in zip(steps, steps[1:])):
+        raise CaseFormatError(f"two 'say' steps in a row; join them into one: {source}")
+    return steps
+
+
+def _step(raw_step: object, source: Path) -> AssistantStep:
+    kind, body = _single_entry(raw_step, "a step", source)
+    if kind == "run":
+        if not isinstance(body, dict) or set(body) != RUN_STEP_KEYS:
+            raise CaseFormatError(f"a 'run' step needs exactly {sorted(RUN_STEP_KEYS)}: {source}")
+        return RunCommand(command=str(body["command"]).strip(), output=str(body["output"]).rstrip("\n"))
+    if not isinstance(body, str) or not body.strip():
+        raise CaseFormatError(f"a '{kind}' step must be text: {source}")
+    if kind == "say":
+        return Say(text=body.strip())
+    if kind == "read":
+        return ReadFile(path=_tree_path(body, source))
+    if kind == "write":
+        return WriteFile(path=_tree_path(body, source))
+    raise CaseFormatError(f"a step is 'say', 'read', 'write' or 'run', not '{kind}': {source}")
+
+
+def _single_entry(raw_entry: object, what: str, source: Path) -> tuple[str, object]:
+    if not isinstance(raw_entry, dict) or len(raw_entry) != 1:
+        raise CaseFormatError(f"{what} must be a single key with its content: {source}")
+    key, body = next(iter(raw_entry.items()))
+    return str(key), body
+
+
+def _tree_path(raw_path: str, source: Path) -> str:
+    path: Path = Path(raw_path.strip())
+    if path.is_absolute() or ".." in path.parts:
+        raise CaseFormatError(f"'{raw_path}' must be a path inside the work tree: {source}")
+    return path.as_posix()
+
+
+def _require_files_match(conversation: PriorConversation, source: Path) -> None:
+    """Every file a step touches must exist at that point, and every earlier version must belong to a write."""
+    timeline: FileTimeline = FileTimeline(conversation)
+    for turn in conversation.turns:
+        if not isinstance(turn, AssistantTurn):
+            continue
+        for step in turn.steps:
+            if isinstance(step, ReadFile):
+                current_file: Path | None = timeline.current_file(step.path)
+                if current_file is None or not current_file.is_file():
+                    raise CaseFormatError(f"'{step.path}' is read before it exists: {source}")
+            elif isinstance(step, WriteFile):
+                if not conversation.file_after(step.path).is_file():
+                    raise CaseFormatError(f"'{step.path}' is written but is not in the case files: {source}")
+                timeline.record_write(step.path)
+    if conversation.before_dir.is_dir():
+        for before_file in sorted(path for path in conversation.before_dir.rglob("*") if path.is_file()):
+            relative_path: str = before_file.relative_to(conversation.before_dir).as_posix()
+            if relative_path not in conversation.written_paths:
+                raise CaseFormatError(f"'{relative_path}' has an earlier version but no step writes it: {source}")
 
 
 def _text(settings: dict[str, object], key: str, case_dir: Path) -> str:
