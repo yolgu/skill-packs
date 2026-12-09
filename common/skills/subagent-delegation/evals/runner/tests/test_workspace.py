@@ -74,6 +74,8 @@ class WorkspaceTest(unittest.TestCase):
         workspace: RunWorkspace = self.create("run", with_skill=False)
         (workspace.tree_dir / "src" / "app.py").write_text("VALUE: int = 2\n", encoding="utf-8")
         (workspace.tree_dir / "notes.md").write_text("new\n", encoding="utf-8")
+        (workspace.tree_dir / "src" / "__pycache__").mkdir()
+        (workspace.tree_dir / "src" / "__pycache__" / "app.cpython-314.pyc").write_bytes(b"\x00compiled")
 
         status: str = read_tree_status(workspace.tree_dir)
         changes: str = read_tree_changes(workspace.tree_dir)
@@ -82,6 +84,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn("?? notes.md", status)
         self.assertIn("+VALUE: int = 2", changes)
         self.assertIn("+new", changes)
+        self.assertNotIn("__pycache__", changes)
 
     def test_a_run_without_case_files_gets_an_empty_tree(self) -> None:
         workspace: RunWorkspace = create_run_workspace(

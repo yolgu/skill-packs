@@ -12,6 +12,8 @@ from delegation_eval.config_snapshot import SKILLS_DIR_NAME, ConfigSnapshot, mat
 PROJECT_SKILLS_PATH: Path = Path(".claude") / "skills"
 SKILL_PACKAGE_EXCLUDED_NAMES: frozenset[str] = frozenset({"evals", "__pycache__", ".DS_Store"})
 GIT_TIMEOUT_SECONDS: int = 60
+# Running the tests leaves compiled bytecode behind; it is not a change the run made to the work.
+BYTECODE_CACHE_EXCLUSION: str = ":(exclude,glob)**/__pycache__/**"
 GIT_IDENTITY_OPTIONS: tuple[str, ...] = (
     "-c", "user.name=delegation-eval",
     "-c", "user.email=delegation-eval@example.invalid",
@@ -68,7 +70,7 @@ def remove_run_workspace(workspace: RunWorkspace) -> None:
 def read_tree_changes(tree_dir: Path) -> str:
     """Everything the run changed in the work tree, as a patch against the starting commit."""
     _git(tree_dir, "add", "--all")
-    return _git(tree_dir, "diff", "--cached", "HEAD")
+    return _git(tree_dir, "diff", "--cached", "HEAD", "--", ".", BYTECODE_CACHE_EXCLUSION)
 
 
 def read_tree_status(tree_dir: Path) -> str:
