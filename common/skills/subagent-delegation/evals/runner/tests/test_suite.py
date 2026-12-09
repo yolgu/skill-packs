@@ -122,8 +122,15 @@ class SuiteRunTest(unittest.TestCase):
         self.runner.run(self.plan([self.case("fixes", "fix")], arms=(Arm.NO_DELEGATION,)))
 
         self.assertEqual(self.outcomes(), {"fixes__no_delegation__r1": RunOutcome.PASSED})
-        transcript: str = self.store.transcript_file("fixes__no_delegation__r1").read_text(encoding="utf-8")
-        self.assertNotIn('"Agent"', transcript.splitlines()[0])
+        opening_message: str = self.store.transcript_file("fixes__no_delegation__r1").read_text(encoding="utf-8").splitlines()[0]
+        self.assertNotIn('"Task"', opening_message)
+
+    def test_an_arm_that_allows_delegation_sees_the_tool_under_the_name_the_session_lists(self) -> None:
+        self.runner.run(self.plan([self.case("fixes", "fix")], arms=(Arm.NO_SKILL,)))
+
+        opening_message: str = self.store.transcript_file("fixes__no_skill__r1").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn('"Task"', opening_message)
+        self.assertEqual(self.outcomes(), {"fixes__no_skill__r1": RunOutcome.PASSED})
 
     def test_a_session_whose_skills_do_not_match_its_arm_is_a_harness_error(self) -> None:
         leaky_config: Path = make_config_source(self.root / "leaky")

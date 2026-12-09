@@ -17,6 +17,9 @@ from types import FrameType
 
 VERSION: str = "2.1.335"
 SUBAGENT_MODEL: str = "claude-haiku-5-5"
+# The real CLI lists every built-in tool whatever the allow list says, and names the delegation tool `Task`.
+LISTED_DELEGATION_TOOL: str = "Task"
+BUILT_IN_TOOLS: tuple[str, ...] = (LISTED_DELEGATION_TOOL, "Bash", "Edit", "Read", "Skill", "Write")
 
 
 def emit(event: dict[str, object]) -> None:
@@ -154,8 +157,10 @@ def main(arguments: list[str]) -> int:
         return 0
     prompt: str = arguments[arguments.index("--print") + 1]
     model: str = arguments[arguments.index("--model") + 1]
-    disallowed: list[str] = values_after(arguments, "--disallowedTools")
-    tools: list[str] = [tool for tool in values_after(arguments, "--allowedTools") if tool not in disallowed]
+    disallowed: set[str] = set(values_after(arguments, "--disallowedTools"))
+    if "Agent" in disallowed:
+        disallowed.add(LISTED_DELEGATION_TOOL)
+    tools: list[str] = [tool for tool in BUILT_IN_TOOLS if tool not in disallowed]
     scenario: str = next(word.split(":", 1)[1] for word in prompt.split() if word.startswith("FAKE:"))
     emit({"type": "system", "subtype": "init", "model": model, "claude_code_version": VERSION,
           "tools": tools, "skills": skill_names(), "cwd": str(Path.cwd())})

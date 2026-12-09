@@ -13,12 +13,12 @@ from pathlib import Path
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import EvalCase
-from delegation_eval.claude_code import DELEGATION_TOOL_NAME, ClaudeCodeHarness, RunRequest
+from delegation_eval.claude_code import ClaudeCodeHarness, RunRequest
 from delegation_eval.config_snapshot import ConfigSnapshot
 from delegation_eval.grading import GradeResult, GradingError, grade
 from delegation_eval.headless_process import ProcessOutcome, run_headless
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord, RunStore
-from delegation_eval.transcript import EndState, RunMetrics, parse_transcript_file
+from delegation_eval.transcript import SPAWN_TOOL_NAMES, EndState, RunMetrics, parse_transcript_file
 from delegation_eval.workspace import (
     RunWorkspace,
     create_run_workspace,
@@ -141,7 +141,7 @@ class SuiteRunner:
     def _arm_is_intact(self, arm: Arm, metrics: RunMetrics) -> bool:
         """The session must report exactly the skill and delegation tool its arm promises."""
         skill_is_present: bool = self.skill_package_dir.name in metrics.available_skills
-        delegation_is_possible: bool = DELEGATION_TOOL_NAME in metrics.available_tools
+        delegation_is_possible: bool = not SPAWN_TOOL_NAMES.isdisjoint(metrics.available_tools)
         return skill_is_present == arm.includes_skill and delegation_is_possible == arm.allows_delegation
 
 

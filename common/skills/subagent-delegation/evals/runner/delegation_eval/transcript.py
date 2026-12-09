@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+# The delegation tool goes by both names: permission rules and the documentation say `Agent`,
+# while a 2.1.335 session lists it as `Task` in its opening message.
 SPAWN_TOOL_NAMES: frozenset[str] = frozenset({"Agent", "Task"})
 SKILL_TOOL_NAME: str = "Skill"
 READ_TOOL_NAME: str = "Read"
