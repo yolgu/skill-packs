@@ -48,12 +48,18 @@ class StopReason(StrEnum):
 class SuiteBudget:
     max_runs: int
     max_cost_usd: float
-    # A case's dollar limit was set at one model's prices; a batch on a dearer model multiplies it by this.
+    # A case's dollar and time limits were set from runs on one model; a batch on a dearer or slower model
+    # multiplies them by these.
     run_cost_limit_scale: float = 1.0
+    run_time_limit_scale: float = 1.0
 
     def run_limits(self, case_limits: RunLimits) -> RunLimits:
-        """The limits one run of this batch gets: the case's own, with the dollar limit at this batch's prices."""
-        return dataclasses.replace(case_limits, max_cost_usd=case_limits.max_cost_usd * self.run_cost_limit_scale)
+        """The limits one run of this batch gets: the case's own, with dollars and seconds at this batch's model."""
+        return dataclasses.replace(
+            case_limits,
+            max_cost_usd=case_limits.max_cost_usd * self.run_cost_limit_scale,
+            timeout_seconds=round(case_limits.timeout_seconds * self.run_time_limit_scale),
+        )
 
 
 @dataclass(frozen=True)

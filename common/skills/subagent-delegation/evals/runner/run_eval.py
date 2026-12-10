@@ -53,6 +53,7 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--max-runs", type=int, default=40, help="stop when the batch holds this many runs")
     parser.add_argument("--max-cost-usd", type=float, default=40.0, help="stop when the batch has spent this much")
     parser.add_argument("--run-cost-limit-scale", type=float, default=1.0, help="multiply each case's dollar limit by this; the limits were set at Opus 5.5 list prices, so give about 2 for a model twice as dear")
+    parser.add_argument("--run-time-limit-scale", type=float, default=1.0, help="multiply each case's time limit by this; the limits were set from Opus 5.5 runs, so give more for a slower model")
     parser.add_argument("--config-dir", type=Path, default=Path.home() / ".claude", help="the real configuration folder to snapshot")
     return parser.parse_args(arguments)
 
@@ -116,6 +117,7 @@ def main(arguments: list[str]) -> int:
         budget=SuiteBudget(
             max_runs=options.max_runs, max_cost_usd=options.max_cost_usd,
             run_cost_limit_scale=options.run_cost_limit_scale,
+            run_time_limit_scale=options.run_time_limit_scale,
         ),
     )
     runner: SuiteRunner = SuiteRunner(

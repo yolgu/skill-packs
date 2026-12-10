@@ -52,6 +52,8 @@ def create_run_workspace(
     tree_dir: Path = root / "tree"
     config_dir: Path = root / "config"
     temp_dir: Path = root / "tmp"
+    # A run that was interrupted leaves its folder behind; the next attempt starts from nothing.
+    shutil.rmtree(root, ignore_errors=True)
     root.mkdir(parents=True)
     temp_dir.mkdir()
     _lay_out_tree(tree_dir, files_dir, fixture_skills, prior_conversation)

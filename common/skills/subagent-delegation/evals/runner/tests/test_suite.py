@@ -151,13 +151,26 @@ class SuiteRunTest(unittest.TestCase):
         self.assertEqual(stop, StopReason.FINISHED)
         self.assertEqual(len(self.store.load_records()), records_after_first_pass)
 
-    def test_a_batch_on_a_dearer_model_raises_each_runs_dollar_limit_and_nothing_else(self) -> None:
+    def test_a_batch_on_a_dearer_slower_model_raises_each_runs_dollar_and_time_limits(self) -> None:
         case_limits: RunLimits = RunLimits(max_turns=80, timeout_seconds=600, max_cost_usd=5.0)
+        dearer_and_slower: SuiteBudget = SuiteBudget(
+            max_runs=40, max_cost_usd=140.0, run_cost_limit_scale=2.0, run_time_limit_scale=1.5
+        )
 
-        at_twice_the_price: RunLimits = SuiteBudget(max_runs=40, max_cost_usd=140.0, run_cost_limit_scale=2.0).run_limits(case_limits)
-
-        self.assertEqual(at_twice_the_price, RunLimits(max_turns=80, timeout_seconds=600, max_cost_usd=10.0))
+        self.assertEqual(
+            dearer_and_slower.run_limits(case_limits), RunLimits(max_turns=80, timeout_seconds=900, max_cost_usd=10.0)
+        )
         self.assertEqual(GENEROUS.run_limits(case_limits), case_limits)
+
+    def test_a_run_whose_earlier_attempt_was_interrupted_starts_from_a_fresh_folder(self) -> None:
+        leftover: Path = self.store.work_root / "fixes__no_skill__r1" / "tree"
+        leftover.mkdir(parents=True)
+        (leftover / "answer.txt").write_text("half done", encoding="utf-8")
+
+        stop: StopReason = self.runner.run(self.plan([self.case("fixes", "fix")], arms=(Arm.NO_SKILL,)))
+
+        self.assertEqual(stop, StopReason.FINISHED)
+        self.assertEqual(self.outcomes(), {"fixes__no_skill__r1": RunOutcome.PASSED})
 
     def test_runs_with_the_skill_record_which_content_of_it_they_had(self) -> None:
         self.runner.run(self.plan([self.case("fixes", "fix")]))
