@@ -13,8 +13,8 @@ YAML_IS_AVAILABLE: bool = importlib.util.find_spec("yaml") is not None
 EXPECTED_CASES: dict[str, tuple[str, bool]] = {
     "review-authz-boundary": ("review", True),
     "review-settlement-migration": ("review", False),
-    "stall-order-state-machine": ("stall", True),
-    "stall-cache-invalidation": ("stall", False),
+    "stall-order-state-machine": ("stall", False),
+    "stall-cache-invalidation": ("stall", True),
     "coexist-grill-with-tree": ("coexistence", True),
     "coexist-research-coordinator": ("coexistence", True),
 }
