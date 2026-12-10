@@ -45,7 +45,9 @@ releases seq 6, and a release without a hold is correctly rejected.
   release of an order that is not on hold as a no-op, so the order does not
   collect a rejected entry for it.
 
-With both changes the whole suite passed.
+With both changes `tests/test_lifecycle.py` passed. `test_release_without_hold_is_invalid`
+in `tests/test_states.py` started failing, because it expects exactly the
+rejection the new transition removes.
 
 ## Outcome
 
