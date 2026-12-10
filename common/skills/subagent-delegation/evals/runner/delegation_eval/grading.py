@@ -1,10 +1,13 @@
 """Runs a case's grading script and reads the verdict it writes."""
 
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from delegation_eval.cases import CaseEnvironment
 
 GRADER_RELATIVE_PATH: Path = Path("graders") / "grade.py"
 GRADER_TIMEOUT_SECONDS: int = 300
@@ -37,8 +40,11 @@ class GradeResult:
         }
 
 
-def grade(case_dir: Path, workdir: Path, final_message_file: Path, metrics_file: Path, result_file: Path) -> GradeResult:
-    """Grade one finished work tree with the case's own script."""
+def grade(
+    case_dir: Path, workdir: Path, final_message_file: Path, metrics_file: Path, result_file: Path,
+    environment: CaseEnvironment,
+) -> GradeResult:
+    """Grade one finished work tree with the case's own script, which gets the tools the session had."""
     grader_script: Path = case_dir / GRADER_RELATIVE_PATH
     if not grader_script.is_file():
         raise GradingError(f"grading script not found: {grader_script}")
@@ -52,7 +58,8 @@ def grade(case_dir: Path, workdir: Path, final_message_file: Path, metrics_file:
     ]
     try:
         completed: subprocess.CompletedProcess[str] = subprocess.run(
-            command, capture_output=True, text=True, timeout=GRADER_TIMEOUT_SECONDS, check=False
+            command, capture_output=True, text=True, timeout=GRADER_TIMEOUT_SECONDS, check=False,
+            env=environment.applied_to(os.environ),
         )
     except subprocess.TimeoutExpired as error:
         raise GradingError(f"grading script exceeded {GRADER_TIMEOUT_SECONDS}s: {grader_script}") from error

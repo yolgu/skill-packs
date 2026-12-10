@@ -127,6 +127,41 @@ class CaseLoaderTest(unittest.TestCase):
         (case_dir / "skill-templates" / "coordinator" / "SKILL.template.md").write_text("# Coordinator\n", encoding="utf-8")
         self.assertEqual(load_case(case_dir).fixture_skills[0].skill_name, "coordinator")
 
+    def test_reads_the_tools_a_case_needs_from_this_machine(self) -> None:
+        from delegation_eval.case_loader import load_case
+        from delegation_eval.cases import NO_EXTRA_ENVIRONMENT, EvalCase
+
+        tools_dir: Path = self.root / "envs" / "sample" / "bin"
+        tools_dir.mkdir(parents=True)
+        eval_yaml: str = EVAL_YAML + f"environment:\n  path:\n    - {tools_dir}\n  variables:\n    JAVA_HOME: /opt/jdk-17\n"
+
+        case: EvalCase = load_case(write_case(self.root, eval_yaml=eval_yaml))
+
+        self.assertEqual(case.environment.path_entries, (tools_dir,))
+        self.assertEqual(case.environment.variables, {"JAVA_HOME": "/opt/jdk-17"})
+        self.assertEqual(load_case(write_case(self.root, "needs-nothing")).environment, NO_EXTRA_ENVIRONMENT)
+
+    def test_rejects_an_environment_that_could_not_be_applied_as_written(self) -> None:
+        from delegation_eval.case_loader import CaseFormatError, load_case
+
+        tools_dir: Path = self.root / "tools"
+        tools_dir.mkdir()
+        broken: dict[str, str] = {
+            "relative path entry": "environment:\n  path: [envs/sample/bin]\n",
+            "missing path entry": f"environment:\n  path: [{self.root / 'absent'}]\n",
+            "path is not a list": f"environment:\n  path: {tools_dir}\n",
+            "search path set as a variable": "environment:\n  variables:\n    PATH: /opt/bin\n",
+            "variable value is not text": "environment:\n  variables:\n    RETRIES: 3\n",
+            "variables is not a mapping": "environment:\n  variables: [JAVA_HOME]\n",
+            "unknown environment key": "environment:\n  shell: zsh\n",
+            "environment is not a mapping": "environment: none\n",
+        }
+
+        for index, (reason, environment_yaml) in enumerate(broken.items()):
+            with self.subTest(reason=reason):
+                with self.assertRaises(CaseFormatError):
+                    load_case(write_case(self.root, f"broken-{index}", eval_yaml=EVAL_YAML + environment_yaml))
+
     def test_rejects_folders_that_break_the_layout(self) -> None:
         from delegation_eval.case_loader import CaseFormatError, load_case
 

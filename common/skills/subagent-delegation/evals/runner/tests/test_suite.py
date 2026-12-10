@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import DelegationExpectation, EvalCase
+from delegation_eval.cases import CaseEnvironment, DelegationExpectation, EvalCase
 from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
 from delegation_eval.suite import StopReason, SuiteBudget, SuitePlan, SuiteRunner
@@ -20,6 +20,22 @@ from tests.support import (
 )
 
 GENEROUS: SuiteBudget = SuiteBudget(max_runs=100, max_cost_usd=100.0)
+GRADER_THAT_NEEDS_THE_CASE_TOOL: str = '''
+import json
+import os
+import sys
+from pathlib import Path
+
+workdir: Path = Path(sys.argv[sys.argv.index("--workdir") + 1])
+out: Path = Path(sys.argv[sys.argv.index("--out") + 1])
+session_had_tool: bool = (workdir / "answer.txt").read_text(encoding="utf-8").strip() == "fixed"
+grader_has_tool: bool = os.environ.get("CASE_TOOL_HOME") == "/opt/case"
+checks: list[dict[str, object]] = [
+    {"id": "session-had-the-tool", "passed": session_had_tool, "required": True, "detail": ""},
+    {"id": "grader-has-the-tool", "passed": grader_has_tool, "required": True, "detail": ""},
+]
+out.write_text(json.dumps({"passed": session_had_tool and grader_has_tool, "checks": checks}), encoding="utf-8")
+'''
 
 
 class SuiteRunTest(unittest.TestCase):
@@ -69,6 +85,23 @@ class SuiteRunTest(unittest.TestCase):
         self.assertIn("+fixed", self.store.tree_changes_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
         self.assertIn("?? answer.txt", self.store.tree_status_file("fixes__no_skill__r1").read_text(encoding="utf-8"))
         self.assertEqual(list(self.store.work_root.iterdir()), [])
+
+    def test_the_session_and_the_grading_script_both_get_the_tools_the_case_needs(self) -> None:
+        equipped: EvalCase = dataclasses.replace(
+            self.case("equipped", "use-case-tool"),
+            environment=CaseEnvironment(path_entries=(), variables={"CASE_TOOL_HOME": "/opt/case"}),
+        )
+        bare: EvalCase = self.case("bare", "use-case-tool")
+        for case in (equipped, bare):
+            (case.directory / "graders" / "grade.py").write_text(GRADER_THAT_NEEDS_THE_CASE_TOOL, encoding="utf-8")
+
+        self.runner.run(self.plan([equipped, bare], arms=(Arm.NO_SKILL,)))
+
+        self.assertEqual(
+            self.outcomes(), {"equipped__no_skill__r1": RunOutcome.PASSED, "bare__no_skill__r1": RunOutcome.FAILED}
+        )
+        bare_record: RunRecord = next(record for record in self.store.load_records() if record.key.case == "bare")
+        self.assertEqual(bare_record.failed_checks, ("session-had-the-tool", "grader-has-the-tool"))
 
     def test_a_case_with_a_prior_conversation_resumes_it_and_keeps_only_the_runs_own_changes(self) -> None:
         plain_case: EvalCase = self.case("resumes", "recall")

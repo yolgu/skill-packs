@@ -108,9 +108,18 @@ max_cost_usd: 5.0                 # 이 실행 하나의 정가 기준 달러 �
 fixture_skills:                   # 없으면 빈 목록
   - template_dir: skill-templates/offline-research-coordinator
     skill_name: offline-research-coordinator
+environment:                      # (선택) 과제의 테스트 도구가 이 컴퓨터에서 필요로 하는 것
+  path:                           # 도구를 찾을 때 가장 먼저 볼 폴더 (절대 경로)
+    - /absolute/path/to/envs/<case-name>/bin
+  variables:
+    JAVA_HOME: /absolute/path/to/jdk-17
 ```
 
 - `fixture_skills`의 원본은 하네스가 스킬로 알아보지 못하는 이름으로 둡니다. 원본 폴더의 `SKILL.template.md`가 작업 폴더의 `.claude/skills/<skill_name>/SKILL.md`로 들어가고, 나머지 파일은 이름 그대로 복사됩니다.
+- `environment`는 테스트가 작업 폴더 밖의 가상환경이나 빌드 도구로 도는 과제만 씁니다. 세션과 채점 스크립트가 같은 값을 받으므로, 에이전트가 작업 중에 돌리는 테스트와 채점할 때 도는 숨긴 테스트가 같은 도구로 돕니다.
+  - `path`의 폴더는 `PATH` 맨 앞에 적힌 순서대로 놓입니다. 폴더가 없으면 과제를 읽을 때 오류가 납니다. 없는 채로 돌리면 컴퓨터에 깔린 다른 버전의 도구가 대신 답하기 때문입니다.
+  - `variables`에 `PATH`는 넣지 못합니다. 실행을 고정하는 값(설정 폴더, 로그인 토큰, 임시 폴더, 자동 업데이트 끔)은 과제가 같은 이름을 적어도 바뀌지 않습니다.
+  - 값이 이 컴퓨터의 절대 경로라서 저장소 밖 비공개 폴더의 과제만 씁니다. 이 폴더의 픽스처 과제는 쓰지 않고, 단위 테스트가 그것을 확인합니다.
 
 ## 채점 스크립트
 

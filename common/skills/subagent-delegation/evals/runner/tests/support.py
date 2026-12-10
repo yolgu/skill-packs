@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import CaseKind, DelegationExpectation, EvalCase, RunLimits
+from delegation_eval.cases import NO_EXTRA_ENVIRONMENT, CaseKind, DelegationExpectation, EvalCase, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness
 from delegation_eval.prior_conversation import (
     AssistantTurn,
@@ -92,6 +92,7 @@ def make_case(
         in_tier1=True,
         fixture_skills=(),
         prior_conversation=None,
+        environment=NO_EXTRA_ENVIRONMENT,
     )
 
 

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import RunLimits
+from delegation_eval.cases import NO_EXTRA_ENVIRONMENT, CaseEnvironment, RunLimits
 from delegation_eval.claude_code_session import install_prior_conversation
 from delegation_eval.prior_conversation import PriorConversation
 from delegation_eval.workspace import RunWorkspace
@@ -54,7 +54,7 @@ class ClaudeCodeHarness:
         completed: subprocess.CompletedProcess[str] = subprocess.run(
             [str(self.executable), "--version"],
             capture_output=True, text=True, timeout=VERSION_TIMEOUT_SECONDS, check=False,
-            env=self._base_environment(),
+            env=self._base_environment(NO_EXTRA_ENVIRONMENT),
         )
         reported: str = completed.stdout.strip()
         if completed.returncode != 0 or PINNED_VERSION not in reported.split():
@@ -92,18 +92,23 @@ class ClaudeCodeHarness:
             conversation, workspace, model=self.model, harness_version=PINNED_VERSION, now=datetime.now(timezone.utc)
         )
 
-    def environment(self, workspace: RunWorkspace) -> dict[str, str]:
-        """Only named variables pass through, so a run cannot inherit the launching session's state."""
-        environment: dict[str, str] = self._base_environment()
+    def environment(self, workspace: RunWorkspace, case_environment: CaseEnvironment) -> dict[str, str]:
+        """Only named variables pass through, so a run cannot inherit the launching session's state.
+
+        The case's own tools are added to those, and what pins the run to its own folders, its
+        login and its version is set last, so nothing a case names can replace it.
+        """
+        environment: dict[str, str] = self._base_environment(case_environment)
         environment["CLAUDE_CONFIG_DIR"] = str(workspace.config_dir)
         environment["CLAUDE_CODE_OAUTH_TOKEN"] = self._read_token()
         environment["TMPDIR"] = str(workspace.temp_dir)
         return environment
 
-    def _base_environment(self) -> dict[str, str]:
-        environment: dict[str, str] = {
+    def _base_environment(self, case_environment: CaseEnvironment) -> dict[str, str]:
+        inherited: dict[str, str] = {
             name: os.environ[name] for name in INHERITED_ENVIRONMENT_NAMES if name in os.environ
         }
+        environment: dict[str, str] = case_environment.applied_to(inherited)
         environment["DISABLE_AUTOUPDATER"] = "1"
         return environment
 

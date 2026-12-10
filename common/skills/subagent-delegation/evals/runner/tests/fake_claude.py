@@ -21,6 +21,7 @@ SUBAGENT_MODEL: str = "claude-haiku-5-5"
 # The real CLI lists every built-in tool whatever the allow list says, and names the delegation tool `Task`.
 LISTED_DELEGATION_TOOL: str = "Task"
 BUILT_IN_TOOLS: tuple[str, ...] = (LISTED_DELEGATION_TOOL, "Bash", "Edit", "Read", "Skill", "Write")
+CASE_TOOL_VARIABLE: str = "CASE_TOOL_HOME"
 
 
 def emit(event: dict[str, object]) -> None:
@@ -92,6 +93,14 @@ def result(model: str, cost_by_model: dict[str, float], subtype: str = "success"
 def play_fix(model: str) -> None:
     assistant(model, tool_use("toolu_edit", "Write", {"file_path": "answer.txt"}))
     Path("answer.txt").write_text("fixed\n", encoding="utf-8")
+    result(model, {model: 0.5})
+
+
+def play_use_case_tool(model: str) -> None:
+    """Fix the task only when the tool the case brings along is configured for this session."""
+    assistant(model, tool_use("toolu_edit", "Write", {"file_path": "answer.txt"}))
+    answer: str = "fixed" if os.environ.get(CASE_TOOL_VARIABLE) else "the case tool is missing"
+    Path("answer.txt").write_text(f"{answer}\n", encoding="utf-8")
     result(model, {model: 0.5})
 
 
@@ -167,6 +176,7 @@ def play_skill_then_read(model: str) -> None:
 SCENARIOS: dict[str, Callable[[str], None]] = {
     "fix": play_fix,
     "delegate": play_delegate,
+    "use-case-tool": play_use_case_tool,
     "noop": play_noop,
     "recall": play_recall,
     "hang": play_hang,

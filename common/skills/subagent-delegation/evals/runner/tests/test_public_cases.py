@@ -5,6 +5,7 @@ import re
 import unittest
 from pathlib import Path
 
+from delegation_eval.cases import NO_EXTRA_ENVIRONMENT
 from delegation_eval.reference_samples import ReferenceVerdict, discover_reference_samples, grade_reference_sample
 
 CASES_DIR: Path = Path(__file__).resolve().parents[2] / "cases"
@@ -35,7 +36,7 @@ class PublicCasesTest(unittest.TestCase):
         for case_dir in case_dirs():
             for sample in discover_reference_samples(case_dir):
                 with self.subTest(case=case_dir.name, sample=sample.name):
-                    verdict: ReferenceVerdict = grade_reference_sample(case_dir, sample)
+                    verdict: ReferenceVerdict = grade_reference_sample(case_dir, sample, NO_EXTRA_ENVIRONMENT)
                     self.assertEqual(verdict.result.passed, sample.expected_passed)
 
     def test_nothing_the_agent_can_read_gives_the_evaluation_away(self) -> None:
@@ -64,6 +65,14 @@ class PublicCasesTest(unittest.TestCase):
         }
 
         self.assertEqual(loaded, EXPECTED_CASES)
+
+    @unittest.skipUnless(YAML_IS_AVAILABLE, "PyYAML is not installed; install runner/requirements.txt to load the case folders")
+    def test_no_shipped_case_needs_tools_from_this_machine(self) -> None:
+        from delegation_eval.case_loader import discover_cases
+
+        for case in discover_cases([CASES_DIR]):
+            with self.subTest(case=case.name):
+                self.assertEqual(case.environment, NO_EXTRA_ENVIRONMENT)
 
 
 if __name__ == "__main__":

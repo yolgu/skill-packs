@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import RunLimits
+from delegation_eval.cases import NO_EXTRA_ENVIRONMENT, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness, RunRequest
 from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.headless_process import run_headless
@@ -105,7 +105,7 @@ def run_one(
             command=harness.command(
                 RunRequest(prompt=query.text, limits=TRIGGER_LIMITS, allowed_tools=TRIGGER_ALLOWED_TOOLS, arm=Arm.NEW_SKILL)
             ),
-            environment=harness.environment(workspace),
+            environment=harness.environment(workspace, NO_EXTRA_ENVIRONMENT),
             working_dir=workspace.tree_dir,
             transcript_file=transcripts_dir / f"run-{sequence}.jsonl",
             stderr_file=transcripts_dir / f"run-{sequence}.stderr.txt",

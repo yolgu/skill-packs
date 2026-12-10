@@ -10,6 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from delegation_eval.cases import FILES_DIR_NAME, CaseEnvironment
 from delegation_eval.grading import GradeResult, grade
 
 REFERENCE_RELATIVE_PATH: Path = Path("graders") / "reference"
@@ -57,12 +58,12 @@ def discover_reference_samples(case_dir: Path) -> tuple[ReferenceSample, ...]:
     return tuple(samples)
 
 
-def grade_reference_sample(case_dir: Path, sample: ReferenceSample) -> ReferenceVerdict:
-    """Build the work tree the sample describes and grade it."""
+def grade_reference_sample(case_dir: Path, sample: ReferenceSample, environment: CaseEnvironment) -> ReferenceVerdict:
+    """Build the work tree the sample describes and grade it with the tools a real run of the case gets."""
     with tempfile.TemporaryDirectory(prefix="delegation-eval-sample-") as scratch:
         scratch_dir: Path = Path(scratch)
         workdir: Path = scratch_dir / "tree"
-        shutil.copytree(case_dir / "files", workdir, symlinks=True)
+        shutil.copytree(case_dir / FILES_DIR_NAME, workdir, symlinks=True)
         overlay_dir: Path = sample.directory / "overlay"
         if overlay_dir.is_dir():
             shutil.copytree(overlay_dir, workdir, symlinks=True, dirs_exist_ok=True)
@@ -72,5 +73,6 @@ def grade_reference_sample(case_dir: Path, sample: ReferenceSample) -> Reference
             final_message_file=sample.directory / "final-message.md",
             metrics_file=sample.directory / "metrics.json",
             result_file=scratch_dir / "grade.json",
+            environment=environment,
         )
         return ReferenceVerdict(sample=sample, result=result)

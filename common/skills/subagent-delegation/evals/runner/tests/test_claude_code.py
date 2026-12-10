@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import RunLimits
+from delegation_eval.cases import NO_EXTRA_ENVIRONMENT, CaseEnvironment, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness, HarnessSetupError, RunRequest
 from delegation_eval.workspace import RunWorkspace
 from tests.support import make_harness
@@ -57,7 +57,7 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
 
     def test_the_environment_passes_only_named_variables_and_pins_the_run_to_its_own_folders(self) -> None:
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SUBAGENT_MODEL": "haiku", "CLAUDECODE": "1"}):
-            environment: dict[str, str] = self.harness.environment(self.workspace)
+            environment: dict[str, str] = self.harness.environment(self.workspace, NO_EXTRA_ENVIRONMENT)
 
         self.assertNotIn("CLAUDE_CODE_SUBAGENT_MODEL", environment)
         self.assertNotIn("CLAUDECODE", environment)
@@ -67,11 +67,29 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
         self.assertEqual(environment["CLAUDE_CODE_OAUTH_TOKEN"], "test-token")
         self.assertEqual(environment["PATH"], os.environ["PATH"])
 
+    def test_a_case_adds_its_own_tools_but_cannot_replace_what_pins_the_run(self) -> None:
+        case_environment: CaseEnvironment = CaseEnvironment(
+            path_entries=(Path("/opt/case/bin"),),
+            variables={
+                "JAVA_HOME": "/opt/jdk-17", "CLAUDE_CONFIG_DIR": "/elsewhere", "CLAUDE_CODE_OAUTH_TOKEN": "other",
+                "TMPDIR": "/elsewhere/tmp", "DISABLE_AUTOUPDATER": "0",
+            },
+        )
+
+        environment: dict[str, str] = self.harness.environment(self.workspace, case_environment)
+
+        self.assertEqual(environment["PATH"], os.pathsep.join(["/opt/case/bin", os.environ["PATH"]]))
+        self.assertEqual(environment["JAVA_HOME"], "/opt/jdk-17")
+        self.assertEqual(environment["CLAUDE_CONFIG_DIR"], str(self.workspace.config_dir))
+        self.assertEqual(environment["CLAUDE_CODE_OAUTH_TOKEN"], "test-token")
+        self.assertEqual(environment["TMPDIR"], str(self.workspace.temp_dir))
+        self.assertEqual(environment["DISABLE_AUTOUPDATER"], "1")
+
     def test_a_token_file_others_can_read_is_refused(self) -> None:
         os.chmod(self.harness.token_file, 0o644)
 
         with self.assertRaises(HarnessSetupError):
-            self.harness.environment(self.workspace)
+            self.harness.environment(self.workspace, NO_EXTRA_ENVIRONMENT)
 
     def test_the_pinned_version_is_accepted_and_any_other_is_refused(self) -> None:
         self.harness.verify_version()

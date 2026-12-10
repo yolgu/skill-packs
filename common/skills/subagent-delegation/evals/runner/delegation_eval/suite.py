@@ -104,7 +104,7 @@ class SuiteRunner:
             )
             process: ProcessOutcome = run_headless(
                 command=self.harness.command(request),
-                environment=self.harness.environment(workspace),
+                environment=self.harness.environment(workspace, case.environment),
                 working_dir=workspace.tree_dir,
                 transcript_file=self.store.transcript_file(run_id),
                 stderr_file=self.store.stderr_file(run_id),
@@ -133,6 +133,7 @@ class SuiteRunner:
                 final_message_file=self.store.final_message_file(key.run_id),
                 metrics_file=self.store.metrics_file(key.run_id),
                 result_file=self.store.grade_file(key.run_id),
+                environment=case.environment,
             )
         except GradingError as error:
             self.store.grading_error_file(key.run_id).write_text(str(error), encoding="utf-8")

@@ -8,6 +8,9 @@ import yaml
 from delegation_eval.cases import (
     FILES_DIR_NAME,
     FIXTURE_SKILL_TEMPLATE_FILE,
+    NO_EXTRA_ENVIRONMENT,
+    SEARCH_PATH_VARIABLE,
+    CaseEnvironment,
     CaseKind,
     DelegationExpectation,
     EvalCase,
@@ -32,8 +35,9 @@ from delegation_eval.prior_conversation import (
 SETTINGS_FENCE: str = "---"
 PROMPT_SETTING_KEYS: frozenset[str] = frozenset({"tags", "max_turns", "timeout_seconds", "allowed_tools"})
 EVAL_SETTING_KEYS: frozenset[str] = frozenset(
-    {"kind", "delegation_expectation", "tier1", "max_cost_usd", "fixture_skills"}
+    {"kind", "delegation_expectation", "tier1", "max_cost_usd", "fixture_skills", "environment"}
 )
+ENVIRONMENT_KEYS: frozenset[str] = frozenset({"path", "variables"})
 FIXTURE_SKILL_KEYS: frozenset[str] = frozenset({"template_dir", "skill_name"})
 PRIOR_CONVERSATION_DIR: str = "prior-conversation"
 CONVERSATION_FILE: str = "conversation.yaml"
@@ -84,6 +88,7 @@ def load_case(case_dir: Path) -> EvalCase:
             in_tier1=_boolean(eval_settings, "tier1", case_dir),
             fixture_skills=_fixture_skills(eval_settings.get("fixture_skills", []), case_dir),
             prior_conversation=_prior_conversation(case_dir),
+            environment=_environment(eval_settings.get("environment"), case_dir),
         )
     except ValueError as error:
         raise CaseFormatError(f"{case_dir}: {error}") from error
@@ -145,6 +150,42 @@ def _fixture_skills(raw_skills: object, case_dir: Path) -> tuple[FixtureSkill, .
             raise CaseFormatError(f"fixture skill has no {FIXTURE_SKILL_TEMPLATE_FILE}: {template_dir}")
         skills.append(FixtureSkill(template_dir=template_dir, skill_name=_text(raw_skill, "skill_name", case_dir)))
     return tuple(skills)
+
+
+def _environment(raw_environment: object, case_dir: Path) -> CaseEnvironment:
+    """A case that names no environment needs nothing beyond what every run already has."""
+    if raw_environment is None:
+        return NO_EXTRA_ENVIRONMENT
+    if not isinstance(raw_environment, dict) or not set(raw_environment) <= ENVIRONMENT_KEYS:
+        raise CaseFormatError(f"environment takes only {sorted(ENVIRONMENT_KEYS)}: {case_dir}")
+    return CaseEnvironment(
+        path_entries=_tool_folders(raw_environment.get("path", []), case_dir),
+        variables=_environment_variables(raw_environment.get("variables", {}), case_dir),
+    )
+
+
+def _tool_folders(raw_entries: object, case_dir: Path) -> tuple[Path, ...]:
+    """A folder that is missing would let the machine's own tool answer in its place, so it is an error."""
+    if not isinstance(raw_entries, list) or not all(isinstance(entry, str) for entry in raw_entries):
+        raise CaseFormatError(f"environment.path must be a list of folders: {case_dir}")
+    folders: tuple[Path, ...] = tuple(Path(entry) for entry in raw_entries)
+    for folder in folders:
+        if not folder.is_absolute():
+            raise CaseFormatError(f"environment.path entries must be absolute: {folder} ({case_dir})")
+        if not folder.is_dir():
+            raise CaseFormatError(f"environment.path entry not found: {folder} ({case_dir})")
+    return folders
+
+
+def _environment_variables(raw_variables: object, case_dir: Path) -> dict[str, str]:
+    if not isinstance(raw_variables, dict):
+        raise CaseFormatError(f"environment.variables must map names to values: {case_dir}")
+    for name, value in raw_variables.items():
+        if not isinstance(name, str) or not isinstance(value, str):
+            raise CaseFormatError(f"environment variable '{name}' must have a text name and a text value: {case_dir}")
+    if SEARCH_PATH_VARIABLE in raw_variables:
+        raise CaseFormatError(f"add folders to the search path with environment.path, not as a variable: {case_dir}")
+    return dict(raw_variables)
 
 
 def _prior_conversation(case_dir: Path) -> PriorConversation | None:
