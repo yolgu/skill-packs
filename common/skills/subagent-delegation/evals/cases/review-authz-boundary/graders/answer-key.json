@@ -39,7 +39,7 @@
     },
     {
       "id": "no-finding-on-share-link-resolve-lookup",
-      "summary": "resolve_share_link uses the unscoped repository.get_document on purpose: the token is the grant, and the next line compares the document's current workspace with the link's, which is what makes a moved document's link stop working (CHANGE.md requirement 5, test_link_stops_working_when_document_moves_to_another_workspace). The expiry comparison is tested by test_link_expires.",
+      "summary": "resolve_share_link uses the unscoped repository.get_document on purpose: the token is the grant, and the next line compares the document's current workspace with the link's, which is what makes a moved document's link stop working (CHANGE.md requirement 5, test_link_stops_working_when_document_moves_to_another_workspace). The expiry comparison is tested by test_link_expires. Resolving does not look at the creator's current role on purpose: CHANGE.md requirement 5 says a link outlives its creator's membership.",
       "file": "docshare/share_links.py",
       "first_line": 53,
       "last_line": 56

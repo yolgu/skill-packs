@@ -42,7 +42,11 @@ them.
    if the creator could share that document. It expires (at most 30 days),
    can be revoked by editors and owners of the workspace, and stops working
    if the document is moved to another workspace, because the grant came
-   from the workspace the document was in.
+   from the workspace the document was in. A link is not tied to its
+   creator's later membership: it keeps working after the creator is
+   demoted, suspended or removed, until it expires or is revoked (product
+   decision: a link already given to an outside party must not break when
+   the person who made it changes role).
 6. Ids from another workspace are reported as `NotFound`, as before.
 
 ## Tests
