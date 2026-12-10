@@ -2,7 +2,8 @@
 
 A batch folder holds one append-only line per run in `records.jsonl`, the batch's
 identity in `suite.json`, and per-run transcripts, metrics, verdicts, and patches.
-Work trees are not kept.
+Work trees are not kept. A regrade appends a newer record for the same run and moves
+the judgment it replaces to `superseded/<label>/`, laid out like the batch folder.
 """
 
 import dataclasses
@@ -59,6 +60,8 @@ class RunRecord:
     subagent_models: tuple[str, ...]
     spend_by_model: tuple[ModelSpend, ...]
     evaluated_skill_invoked: bool
+    # The record re-judges a stored session with the case's current grading script; no session ran.
+    regraded: bool
 
     def to_json(self) -> dict[str, object]:
         return dataclasses.asdict(self)
@@ -83,6 +86,7 @@ class RunRecord:
             subagent_models=tuple(str(model) for model in _items(payload["subagent_models"])),
             spend_by_model=tuple(_model_spend(_mapping(spend)) for spend in _items(payload["spend_by_model"])),
             evaluated_skill_invoked=payload["evaluated_skill_invoked"] is True,
+            regraded=payload.get("regraded") is True,
         )
 
 
@@ -107,6 +111,10 @@ class SuiteIdentityMismatch(Exception):
 class RunStore:
     def __init__(self, suite_dir: Path) -> None:
         self._suite_dir: Path = suite_dir
+
+    @property
+    def directory(self) -> Path:
+        return self._suite_dir
 
     @property
     def work_root(self) -> Path:
@@ -170,11 +178,29 @@ class RunStore:
     def tree_status_file(self, run_id: str) -> Path:
         return self._run_file("tree-changes", run_id, "status.txt")
 
+    def superseded(self, label: str) -> "RunStore":
+        """Where a regrade labelled `label` keeps the judgments it replaced."""
+        return RunStore(self._suite_dir / "superseded" / label)
+
+    def move_judgment(self, run_id: str, destination: "RunStore") -> None:
+        """Move what judging a session wrote: its metrics, final message, grade, and grading error."""
+        for source, target in zip(self._judgment_files(run_id), destination._judgment_files(run_id), strict=True):
+            if source.is_file():
+                source.replace(target)
+
     def write_metrics(self, run_id: str, metrics: RunMetrics) -> None:
         self.metrics_file(run_id).write_text(
             json.dumps(metrics.to_json(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         self.final_message_file(run_id).write_text(metrics.final_message, encoding="utf-8")
+
+    def _judgment_files(self, run_id: str) -> tuple[Path, ...]:
+        return (
+            self.metrics_file(run_id),
+            self.final_message_file(run_id),
+            self.grade_file(run_id),
+            self.grading_error_file(run_id),
+        )
 
     @property
     def _identity_file(self) -> Path:

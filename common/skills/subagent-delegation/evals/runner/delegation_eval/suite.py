@@ -15,10 +15,10 @@ from delegation_eval.arms import Arm
 from delegation_eval.cases import EvalCase
 from delegation_eval.claude_code import ClaudeCodeHarness, RunRequest
 from delegation_eval.config_snapshot import ConfigSnapshot
-from delegation_eval.grading import GradeResult, GradingError, grade
 from delegation_eval.headless_process import ProcessOutcome, run_headless
+from delegation_eval.judging import SessionJudge, Verdict
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord, RunStore
-from delegation_eval.transcript import SPAWN_TOOL_NAMES, EndState, RunMetrics, parse_transcript_file
+from delegation_eval.transcript import RunMetrics, parse_transcript_file
 from delegation_eval.workspace import (
     RunWorkspace,
     create_run_workspace,
@@ -28,8 +28,6 @@ from delegation_eval.workspace import (
 )
 
 RATE_LIMIT_STREAK_LIMIT: int = 3
-LIMIT_END_STATES: frozenset[EndState] = frozenset({EndState.MAX_TURNS, EndState.MAX_BUDGET, EndState.TIMEOUT})
-ARM_INTEGRITY_CHECK: str = "arm-integrity"
 
 
 class StopReason(StrEnum):
@@ -113,43 +111,12 @@ class SuiteRunner:
             metrics: RunMetrics = parse_transcript_file(self.store.transcript_file(run_id), timed_out=process.timed_out)
             self.store.write_metrics(run_id, metrics)
             self.store.tree_status_file(run_id).write_text(read_tree_status(workspace.tree_dir), encoding="utf-8")
-            outcome, failed_checks = self._judge(case, key, metrics, workspace)
+            judge: SessionJudge = SessionJudge(files=self.store, evaluated_skill_name=self.skill_package_dir.name)
+            verdict: Verdict = judge.judge(case, key, metrics, workspace.tree_dir)
             self.store.tree_changes_file(run_id).write_text(read_tree_changes(workspace), encoding="utf-8")
-            return _record(case, key, outcome, failed_checks, metrics, process, self.skill_package_dir.name)
+            return judge.record(case, key, verdict, metrics, process.duration_seconds, regraded=False)
         finally:
             remove_run_workspace(workspace)
-
-    def _judge(
-        self, case: EvalCase, key: RunKey, metrics: RunMetrics, workspace: RunWorkspace
-    ) -> tuple[RunOutcome, tuple[str, ...]]:
-        if metrics.end_state is EndState.EXECUTION_ERROR:
-            return (RunOutcome.RATE_LIMITED if metrics.ended_by_rate_limit else RunOutcome.HARNESS_ERROR), ()
-        if not self._arm_is_intact(key.arm, metrics):
-            return RunOutcome.HARNESS_ERROR, (ARM_INTEGRITY_CHECK,)
-        try:
-            result: GradeResult = grade(
-                case_dir=case.directory,
-                workdir=workspace.tree_dir,
-                final_message_file=self.store.final_message_file(key.run_id),
-                metrics_file=self.store.metrics_file(key.run_id),
-                result_file=self.store.grade_file(key.run_id),
-                environment=case.environment,
-            )
-        except GradingError as error:
-            self.store.grading_error_file(key.run_id).write_text(str(error), encoding="utf-8")
-            return RunOutcome.GRADING_ERROR, ()
-        failed_checks: tuple[str, ...] = tuple(
-            check.id for check in result.checks if check.required and not check.passed
-        )
-        if metrics.end_state in LIMIT_END_STATES:
-            return RunOutcome.LIMIT_REACHED, failed_checks
-        return (RunOutcome.PASSED if result.passed else RunOutcome.FAILED), failed_checks
-
-    def _arm_is_intact(self, arm: Arm, metrics: RunMetrics) -> bool:
-        """The session must report exactly the skill and delegation tool its arm promises."""
-        skill_is_present: bool = self.skill_package_dir.name in metrics.available_skills
-        delegation_is_possible: bool = not SPAWN_TOOL_NAMES.isdisjoint(metrics.available_tools)
-        return skill_is_present == arm.includes_skill and delegation_is_possible == arm.allows_delegation
 
 
 def _is_finished(key: RunKey, records: Sequence[RunRecord]) -> bool:
@@ -157,45 +124,14 @@ def _is_finished(key: RunKey, records: Sequence[RunRecord]) -> bool:
 
 
 def _budget_stop(records: Sequence[RunRecord], budget: SuiteBudget) -> StopReason | None:
-    if len(records) >= budget.max_runs:
+    """Only sessions spend the budget; a regrade re-judges a session already counted."""
+    sessions: list[RunRecord] = [record for record in records if not record.regraded]
+    if len(sessions) >= budget.max_runs:
         return StopReason.RUN_BUDGET_SPENT
-    if sum(record.cost_usd or 0.0 for record in records) >= budget.max_cost_usd:
+    if sum(record.cost_usd or 0.0 for record in sessions) >= budget.max_cost_usd:
         return StopReason.COST_BUDGET_SPENT
-    latest: Sequence[RunRecord] = records[-RATE_LIMIT_STREAK_LIMIT:]
+    latest: Sequence[RunRecord] = sessions[-RATE_LIMIT_STREAK_LIMIT:]
     if len(latest) == RATE_LIMIT_STREAK_LIMIT and all(record.outcome is RunOutcome.RATE_LIMITED for record in latest):
         return StopReason.RATE_LIMITED
     return None
 
-
-def _record(
-    case: EvalCase,
-    key: RunKey,
-    outcome: RunOutcome,
-    failed_checks: tuple[str, ...],
-    metrics: RunMetrics,
-    process: ProcessOutcome,
-    evaluated_skill_name: str,
-) -> RunRecord:
-    subagent_models: list[str] = []
-    for subagent_run in metrics.subagent_runs:
-        for model in subagent_run.observed_models:
-            if model not in subagent_models:
-                subagent_models.append(model)
-    return RunRecord(
-        key=key,
-        outcome=outcome,
-        case_kind=case.kind,
-        delegation_expectation=case.delegation_expectation,
-        end_state=metrics.end_state,
-        failed_checks=failed_checks,
-        cost_usd=metrics.total_cost_usd,
-        duration_seconds=process.duration_seconds,
-        num_turns=metrics.num_turns,
-        parent_context_peak_tokens=metrics.parent_context_peak_tokens,
-        spawn_count=sum(1 for subagent_run in metrics.subagent_runs if not subagent_run.nested),
-        nested_spawn_count=sum(1 for subagent_run in metrics.subagent_runs if subagent_run.nested),
-        session_model=metrics.session_model,
-        subagent_models=tuple(subagent_models),
-        spend_by_model=metrics.spend_by_model,
-        evaluated_skill_invoked=evaluated_skill_name in metrics.skills_invoked,
-    )

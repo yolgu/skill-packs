@@ -1,4 +1,4 @@
-"""Builds the isolated folders one run works in, and removes them afterwards."""
+"""Builds the isolated folders one run works in, removes them afterwards, and rebuilds a run's work tree from its stored changes."""
 
 import shutil
 import subprocess
@@ -14,7 +14,10 @@ PROJECT_SKILLS_PATH: Path = Path(".claude") / "skills"
 SKILL_PACKAGE_EXCLUDED_NAMES: frozenset[str] = frozenset({"evals", "__pycache__", ".DS_Store"})
 GIT_TIMEOUT_SECONDS: int = 60
 # Running the tests leaves compiled bytecode behind; it is not a change the run made to the work.
-BYTECODE_CACHE_EXCLUSION: str = ":(exclude,glob)**/__pycache__/**"
+BYTECODE_CACHE_FOLDER: str = "__pycache__"
+BYTECODE_CACHE_EXCLUSION: str = f":(exclude,glob)**/{BYTECODE_CACHE_FOLDER}/**"
+# `git status --porcelain` puts two status letters and a space before each path.
+STATUS_CODE_WIDTH: int = 3
 GIT_IDENTITY_OPTIONS: tuple[str, ...] = (
     "-c", "user.name=delegation-eval",
     "-c", "user.email=delegation-eval@example.invalid",
@@ -49,16 +52,7 @@ def create_run_workspace(
     temp_dir: Path = root / "tmp"
     root.mkdir(parents=True)
     temp_dir.mkdir()
-    if files_dir is None:
-        tree_dir.mkdir()
-    else:
-        shutil.copytree(files_dir, tree_dir, symlinks=True)
-    for fixture_skill in fixture_skills:
-        _place_fixture_skill(fixture_skill, tree_dir)
-    if prior_conversation is None:
-        _commit_initial_state(tree_dir)
-    else:
-        _commit_state_before(prior_conversation, tree_dir)
+    _lay_out_tree(tree_dir, files_dir, fixture_skills, prior_conversation)
 
     materialize_config(snapshot, config_dir)
     if skill_package_dir is not None:
@@ -78,13 +72,72 @@ def remove_run_workspace(workspace: RunWorkspace) -> None:
 
 
 def read_tree_changes(workspace: RunWorkspace) -> str:
-    """Everything the run changed in the work tree, as a patch against the content it started from."""
+    """Everything the run changed in the work tree, as a patch against the content it started from.
+
+    Binary files are written out in full so that `restore_work_tree` can put them back.
+    """
     _git(workspace.tree_dir, "add", "--all")
-    return _git(workspace.tree_dir, "diff", "--cached", workspace.start_tree_id, "--", ".", BYTECODE_CACHE_EXCLUSION)
+    return _git(
+        workspace.tree_dir, "diff", "--cached", "--binary", workspace.start_tree_id, "--", ".", BYTECODE_CACHE_EXCLUSION
+    )
+
+
+class TreeRestoreError(Exception):
+    """A run's stored changes cannot be applied to the tree its case lays out now."""
+
+
+def restore_work_tree(
+    tree_dir: Path,
+    files_dir: Path | None,
+    fixture_skills: Sequence[FixtureSkill],
+    prior_conversation: PriorConversation | None,
+    changes_file: Path,
+    status_file: Path,
+) -> None:
+    """Rebuild the work tree a run left from the changes and status `read_tree_changes` and `read_tree_status` stored.
+
+    The tree is laid out from the case as it is now and the changes are applied on top. The
+    result must show the stored status, or the case has changed in a way the changes cannot
+    account for. What the stored changes leave out does not come back: files git ignores,
+    compiled bytecode, and commits or staging the session made. A case file the run never
+    touched that has been edited since passes unnoticed, since neither record names it.
+    """
+    _lay_out_tree(tree_dir, files_dir, fixture_skills, prior_conversation)
+    try:
+        _git(tree_dir, "apply", "--allow-empty", str(changes_file.resolve()))
+    except subprocess.CalledProcessError as error:
+        raise TreeRestoreError(f"stored changes do not apply: {error.stderr.strip()}") from error
+    stored_status: list[str] = [
+        line for line in status_file.read_text(encoding="utf-8").splitlines()
+        if BYTECODE_CACHE_FOLDER not in Path(line[STATUS_CODE_WIDTH:]).parts
+    ]
+    rebuilt_status: list[str] = read_tree_status(tree_dir).splitlines()
+    if rebuilt_status != stored_status:
+        raise TreeRestoreError(
+            f"the rebuilt tree's status {rebuilt_status} differs from the status the run left {stored_status}"
+        )
 
 
 def read_tree_status(tree_dir: Path) -> str:
     return _git(tree_dir, "status", "--porcelain")
+
+
+def _lay_out_tree(
+    tree_dir: Path,
+    files_dir: Path | None,
+    fixture_skills: Sequence[FixtureSkill],
+    prior_conversation: PriorConversation | None,
+) -> None:
+    if files_dir is None:
+        tree_dir.mkdir(parents=True)
+    else:
+        shutil.copytree(files_dir, tree_dir, symlinks=True)
+    for fixture_skill in fixture_skills:
+        _place_fixture_skill(fixture_skill, tree_dir)
+    if prior_conversation is None:
+        _commit_initial_state(tree_dir)
+    else:
+        _commit_state_before(prior_conversation, tree_dir)
 
 
 def _place_fixture_skill(fixture_skill: FixtureSkill, tree_dir: Path) -> None:

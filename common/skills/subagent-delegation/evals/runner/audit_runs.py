@@ -34,7 +34,8 @@ def main(arguments: list[str]) -> int:
     options: argparse.Namespace = parse_arguments(arguments)
     store: RunStore = RunStore(options.suite_dir.resolve())
     watched_places: list[Path] = [place.resolve() for place in options.watch]
-    records: list[RunRecord] = store.load_records()
+    # A regrade record re-judges a session that already has its own record.
+    records: list[RunRecord] = [record for record in store.load_records() if not record.regraded]
     isolation_is_intact: bool = True
     references_by_run: list[tuple[str, tuple[OutsideReference, ...]]] = []
     for record in records:

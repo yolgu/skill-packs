@@ -182,6 +182,7 @@ def make_record(
         subagent_models=subagent_models,
         spend_by_model=spend_by_model,
         evaluated_skill_invoked=False,
+        regraded=False,
     )
 
 
