@@ -2,7 +2,7 @@
 name: subagent-delegation
 description: Use when deciding whether to delegate work to subagents or handle it directly, or whenever you consider parallel exploration, context isolation, independent review, or writing briefs for delegated agents (subagents, teammates, separate sessions, or headless scripts). Sets the delegation gate, cheaper-first alternatives, brief/return contracts, verification, and trust boundaries. Skip for simple single-file edits or direct lookups where delegation is not being considered.
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
   last_verified: "2026-12-09"
 ---
 
@@ -12,9 +12,9 @@ You are the parent: the agent that holds the user's request and answers for the 
 
 ## Before you start
 
-- **Another skill runs the delegation.** If a skill with its own delegation procedure is active (it says when to spawn, how many, in which roles), skip Module 1 and follow that skill's counts, roles, and steps. From this skill apply only what it leaves open in Module 2 (passing paths in briefs, the return header) and all of Module 3 (evidence checks, trust boundaries, reporting rulings).
+- **Another skill runs the delegation.** If a skill with its own delegation procedure is active (it says when to spawn, how many, in which roles), skip Module 1 and follow that skill's counts, roles, and steps. Every piece it gives to a delegate gets its own delegate: do not keep one for yourself, merge several into one delegate, or drop one because this skill's gate would not have delegated it, since what that procedure needs is that skill's call and not this one's. If it asks for more delegates than the limit below lets run at once, run them in batches. From this skill apply only what it leaves open in Module 2 (passing paths in briefs, the return header) and all of Module 3 (evidence checks, trust boundaries, reporting rulings).
 - **Harness.** Before the first delegation in a session, read the one file for the harness you are running in: `references/harness/claude-code.md`, `codex.md`, `pi-omp.md`, or `other-harnesses.md`. It says how delegation is invoked there, which defaults bite, and whether the harness lets you delegate without being asked. On a harness that delegates only when the user or project instructions ask, nothing in this skill is such a request.
-- **Limits.** Three defaults stop runaway delegation: a delegate does not spawn its own delegates, three to five delegates run at once, and one piece of work gets two fix rounds (Module 3 says what a round is). They are defaults, not targets, and a value the user gives replaces one at once for the rest of the task.
+- **Limits.** Three defaults stop runaway delegation: a delegate does not spawn its own delegates, three to five delegates run at once (a limit on how many run together, not on how many a task uses), and one piece of work gets two fix rounds (Module 3 says what a round is). They are defaults, not targets, and a value the user gives replaces one at once for the rest of the task.
 - **Boundaries.** Five rules below are marked **Boundary**. They have no exceptions, because breaking one causes harm that cannot be undone: a security incident, destroyed state, or a call to a tool that does not exist. Every other rule is a short instruction with the failure it prevents.
 - **When rules collide**, the earlier item wins:
   1. The harness's security, sandbox, and permission boundaries and its tool parameter rules. This skill does not bypass or contradict them.
