@@ -44,12 +44,15 @@ class WorkspaceTest(unittest.TestCase):
         self.fixture_skill: FixtureSkill = FixtureSkill(template_dir=template_dir, skill_name="coordinator")
 
     def create(self, name: str, with_skill: bool) -> RunWorkspace:
+        return self.create_with_package(name, make_skill_package(self.root / name) if with_skill else None)
+
+    def create_with_package(self, name: str, skill_package_dir: Path | None) -> RunWorkspace:
         return create_run_workspace(
             root=self.root / "work" / name,
             files_dir=self.files_dir,
             fixture_skills=(self.fixture_skill,),
             snapshot=self.snapshot,
-            skill_package_dir=make_skill_package(self.root / name) if with_skill else None,
+            skill_package_dir=skill_package_dir,
             prior_conversation=None,
         )
 
@@ -81,6 +84,20 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse((installed / "evals").exists())
         self.assertFalse((without_skill.config_dir / "skills" / EVALUATED_SKILL_NAME).exists())
         self.assertTrue((without_skill.config_dir / "skills" / "using-superpowers" / "SKILL.md").is_file())
+
+    def test_the_installed_skill_is_named_by_its_content_and_not_by_its_evaluation_material(self) -> None:
+        first: RunWorkspace = self.create("first", with_skill=True)
+        same_content: RunWorkspace = self.create("same", with_skill=True)
+        changed_evals_dir: Path = make_skill_package(self.root / "evals-changed")
+        (changed_evals_dir / "evals" / "cases" / "answer-key.json").write_text('{"changed": true}', encoding="utf-8")
+        changed_skill_dir: Path = make_skill_package(self.root / "skill-changed")
+        (changed_skill_dir / "SKILL.md").write_text("# Skill under evaluation, revised\n", encoding="utf-8")
+
+        self.assertIsNotNone(first.evaluated_skill_id)
+        self.assertEqual(same_content.evaluated_skill_id, first.evaluated_skill_id)
+        self.assertEqual(self.create_with_package("evals", changed_evals_dir).evaluated_skill_id, first.evaluated_skill_id)
+        self.assertNotEqual(self.create_with_package("skill", changed_skill_dir).evaluated_skill_id, first.evaluated_skill_id)
+        self.assertIsNone(self.create("without", with_skill=False).evaluated_skill_id)
 
     def test_changes_cover_edits_and_new_files(self) -> None:
         workspace: RunWorkspace = self.create("run", with_skill=False)

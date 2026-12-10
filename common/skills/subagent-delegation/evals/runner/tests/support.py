@@ -162,6 +162,7 @@ def make_record(
     spend_by_model: tuple[ModelSpend, ...] | None = None,
     duration_seconds: float = 60.0,
     parent_context_peak_tokens: int = 50_000,
+    evaluated_skill_id: str | None = None,
 ) -> RunRecord:
     if spend_by_model is None:
         spend_by_model = (make_spend(SESSION_MODEL, cost_usd or 0.0),)
@@ -182,6 +183,7 @@ def make_record(
         subagent_models=subagent_models,
         spend_by_model=spend_by_model,
         evaluated_skill_invoked=False,
+        evaluated_skill_id=evaluated_skill_id,
         regraded=False,
     )
 

@@ -63,6 +63,7 @@ def build_report(identity: SuiteIdentity | None, records: Sequence[RunRecord], b
     ]
     sections: list[str] = [
         _identity_section(identity),
+        _evaluated_skill_section(records),
         _outcome_section(records),
         _case_table(pairs, baseline, candidate),
         _pass_rate_section(compare_pass_rates(pairs), summaries, baseline, candidate),
@@ -98,6 +99,19 @@ def _identity_section(identity: SuiteIdentity | None) -> str:
             f"- 권한 모드: {identity.permission_mode}, 사용자 설정 읽음: {identity.reads_user_configuration}",
         ]
     )
+
+
+def _evaluated_skill_section(records: Sequence[RunRecord]) -> str:
+    """Which content of the evaluated skill the runs of the arms that include it had installed."""
+    skill_runs: list[RunRecord] = [record for record in final_records(records) if record.key.arm.includes_skill]
+    if not skill_runs:
+        return ""
+    known_ids: list[str] = sorted({record.evaluated_skill_id for record in skill_runs if record.evaluated_skill_id})
+    unrecorded: int = sum(1 for record in skill_runs if record.evaluated_skill_id is None)
+    lines: list[str] = [f"- 평가한 스킬 내용: {_names(known_ids)}"]
+    if unrecorded:
+        lines.append(f"- 스킬 내용이 기록되지 않은 실행: {unrecorded}회 (이 기록을 남기기 전에 돈 실행)")
+    return "\n".join(lines)
 
 
 def _outcome_section(records: Sequence[RunRecord]) -> str:

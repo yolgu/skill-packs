@@ -24,7 +24,7 @@ class InstalledPriorConversationTest(unittest.TestCase):
         conversation: PriorConversation = make_prior_conversation(make_case(root / "cases", "rewrite", "noop").directory)
         self.workspace: RunWorkspace = RunWorkspace(
             root=root / "run", tree_dir=root / "run" / "tree", config_dir=root / "run" / "config",
-            temp_dir=root / "run" / "tmp", start_tree_id="",
+            temp_dir=root / "run" / "tmp", start_tree_id="", evaluated_skill_id=None,
         )
         self.session_id: str = install_prior_conversation(
             conversation, self.workspace, model=SESSION_MODEL, harness_version=HARNESS_VERSION, now=RESUMED_AT
@@ -125,7 +125,7 @@ class InstalledDebuggingConversationTest(unittest.TestCase):
         conversation: PriorConversation = make_debugging_conversation(make_case(root / "cases", "debug", "noop").directory)
         self.workspace: RunWorkspace = RunWorkspace(
             root=root / "run", tree_dir=root / "run" / "tree", config_dir=root / "run" / "config",
-            temp_dir=root / "run" / "tmp", start_tree_id="",
+            temp_dir=root / "run" / "tmp", start_tree_id="", evaluated_skill_id=None,
         )
         install_prior_conversation(conversation, self.workspace, model=SESSION_MODEL, harness_version=HARNESS_VERSION, now=RESUMED_AT)
         session_file: Path = next(self.workspace.config_dir.glob("projects/*/*.jsonl"))

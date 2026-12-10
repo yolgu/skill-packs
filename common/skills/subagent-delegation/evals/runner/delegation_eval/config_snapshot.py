@@ -59,7 +59,7 @@ def take_config_snapshot(source_config_dir: Path, snapshots_root: Path, evaluate
         if evaluated_skill_dir.exists():
             shutil.rmtree(evaluated_skill_dir)
         _isolate_settings(staging_dir / SETTINGS_FILE_NAME, source_config_dir)
-        identifier: str = _content_identifier(staging_dir)
+        identifier: str = content_identifier(staging_dir)
         snapshot_dir: Path = snapshots_root / identifier
         if snapshot_dir.exists():
             shutil.rmtree(staging_dir)
@@ -133,8 +133,8 @@ def _config_dir_spellings(source_config_dir: Path) -> list[str]:
     return spellings
 
 
-def _content_identifier(directory: Path) -> str:
-    """Hash every file's relative path and content, in path order."""
+def content_identifier(directory: Path) -> str:
+    """Name a folder by its content: a hash of every file's relative path and bytes, in path order."""
     parts: list[bytes] = []
     for file_path in sorted(path for path in directory.rglob("*") if path.is_file()):
         parts.extend([file_path.relative_to(directory).as_posix().encode("utf-8"), file_path.read_bytes()])

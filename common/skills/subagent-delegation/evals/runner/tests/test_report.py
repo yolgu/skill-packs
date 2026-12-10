@@ -30,6 +30,18 @@ class ReportTest(unittest.TestCase):
     def setUp(self) -> None:
         self.report: str = build_report(IDENTITY, sample_records(), Arm.NO_SKILL, Arm.NEW_SKILL)
 
+    def test_names_the_evaluated_skill_content_and_counts_runs_that_did_not_record_it(self) -> None:
+        records: list[RunRecord] = [
+            make_record("review", Arm.NO_SKILL),
+            make_record("review", Arm.NEW_SKILL, evaluated_skill_id="0123456789ab"),
+            make_record("lookup", Arm.NEW_SKILL),
+        ]
+
+        report: str = build_report(IDENTITY, records, Arm.NO_SKILL, Arm.NEW_SKILL)
+
+        self.assertIn("평가한 스킬 내용: 0123456789ab", report)
+        self.assertIn("스킬 내용이 기록되지 않은 실행: 1회", report)
+
     def test_names_the_batch_identity_so_comparisons_can_be_checked(self) -> None:
         self.assertIn("claude-code 2.1.335", self.report)
         self.assertIn("설정 스냅샷: abc123abc123", self.report)

@@ -55,6 +55,17 @@ class RunRecordStorageTest(unittest.TestCase):
 
         self.assertEqual(self.store.load_records(), [record])
 
+    def test_the_evaluated_skill_content_survives_storage_and_is_absent_from_older_records(self) -> None:
+        record: RunRecord = make_record("review", Arm.NEW_SKILL, evaluated_skill_id="0123456789ab")
+        self.store.append(record)
+        with (self.suite_dir / "records.jsonl").open("a", encoding="utf-8") as records:
+            records.write(json.dumps(RECORD_STORED_BEFORE_TOKEN_COUNTS) + "\n")
+
+        stored, older = self.store.load_records()
+
+        self.assertEqual(stored.evaluated_skill_id, "0123456789ab")
+        self.assertIsNone(older.evaluated_skill_id)
+
 
 class SetAsideRunTest(unittest.TestCase):
     def setUp(self) -> None:

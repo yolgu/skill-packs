@@ -22,7 +22,7 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
         self.harness: ClaudeCodeHarness = make_harness(self.root)
         self.workspace: RunWorkspace = RunWorkspace(
             root=self.root, tree_dir=self.root / "tree", config_dir=self.root / "config", temp_dir=self.root / "tmp",
-            start_tree_id="",
+            start_tree_id="", evaluated_skill_id=None,
         )
 
     def test_the_command_carries_the_request_limits_and_runs_without_prompts_or_servers(self) -> None:

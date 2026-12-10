@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import shutil
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseEnvironment, DelegationExpectation, EvalCase
 from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
-from delegation_eval.suite import StopReason, SuiteBudget, SuitePlan, SuiteRunner
+from delegation_eval.suite import EvaluatedSkillChanged, StopReason, SuiteBudget, SuitePlan, SuiteRunner
 from delegation_eval.cost_split import UnsplitCause
 from delegation_eval.statistics import subagent_cost_usd
 from delegation_eval.transcript import EndState
@@ -149,6 +150,53 @@ class SuiteRunTest(unittest.TestCase):
 
         self.assertEqual(stop, StopReason.FINISHED)
         self.assertEqual(len(self.store.load_records()), records_after_first_pass)
+
+    def test_runs_with_the_skill_record_which_content_of_it_they_had(self) -> None:
+        self.runner.run(self.plan([self.case("fixes", "fix")]))
+
+        skill_ids: dict[Arm, str | None] = {record.key.arm: record.evaluated_skill_id for record in self.store.load_records()}
+        self.assertIsNone(skill_ids[Arm.NO_SKILL])
+        self.assertIsNotNone(skill_ids[Arm.NEW_SKILL])
+
+    def test_a_batch_refuses_a_run_once_the_evaluated_skill_has_changed(self) -> None:
+        first_case: EvalCase = self.case("fixes", "fix")
+        self.runner.run(self.plan([first_case]))
+        (self.skill_package_dir / "SKILL.md").write_text("# Skill under evaluation, revised\n", encoding="utf-8")
+        more_cases: SuitePlan = self.plan([first_case, self.case("fixes-too", "fix")])
+
+        with self.assertRaises(EvaluatedSkillChanged):
+            self.runner.run(more_cases)
+
+        self.assertEqual(
+            self.outcomes(),
+            {"fixes__no_skill__r1": RunOutcome.PASSED, "fixes__new_skill__r1": RunOutcome.PASSED,
+             "fixes-too__no_skill__r1": RunOutcome.PASSED},
+        )
+        self.assertEqual(list(self.store.work_root.iterdir()), [])
+
+    def test_a_changed_skill_does_not_stop_runs_that_leave_the_skill_out(self) -> None:
+        self.runner.run(self.plan([self.case("fixes", "fix")]))
+        (self.skill_package_dir / "SKILL.md").write_text("# Skill under evaluation, revised\n", encoding="utf-8")
+
+        stop: StopReason = self.runner.run(self.plan([self.case("fixes-too", "fix")], arms=(Arm.NO_SKILL,)))
+
+        self.assertEqual(stop, StopReason.FINISHED)
+
+    def test_a_run_stored_before_skill_content_was_recorded_does_not_block_the_batch(self) -> None:
+        first_case: EvalCase = self.case("fixes", "fix")
+        self.runner.run(self.plan([first_case]))
+        records_file: Path = self.store.directory / "records.jsonl"
+        records_file.write_text(
+            "".join(
+                json.dumps({key: value for key, value in record.to_json().items() if key != "evaluated_skill_id"}) + "\n"
+                for record in self.store.load_records()
+            ),
+            encoding="utf-8",
+        )
+
+        stop: StopReason = self.runner.run(self.plan([first_case, self.case("fixes-too", "fix")]))
+
+        self.assertEqual(stop, StopReason.FINISHED)
 
     def test_the_batch_stops_at_its_run_budget_and_at_its_cost_budget(self) -> None:
         cases: list[EvalCase] = [self.case("a", "fix"), self.case("b", "fix")]

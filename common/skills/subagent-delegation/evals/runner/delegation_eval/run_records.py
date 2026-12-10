@@ -60,6 +60,9 @@ class RunRecord:
     subagent_models: tuple[str, ...]
     spend_by_model: tuple[ModelSpend, ...]
     evaluated_skill_invoked: bool
+    # Names the content of the evaluated skill the session had installed. None when the arm leaves the skill out,
+    # and in records stored before this was kept.
+    evaluated_skill_id: str | None
     # The record re-judges a stored session with the case's current grading script; no session ran.
     regraded: bool
 
@@ -86,6 +89,7 @@ class RunRecord:
             subagent_models=tuple(str(model) for model in _items(payload["subagent_models"])),
             spend_by_model=tuple(_model_spend(_mapping(spend)) for spend in _items(payload["spend_by_model"])),
             evaluated_skill_invoked=payload["evaluated_skill_invoked"] is True,
+            evaluated_skill_id=_optional_text(payload.get("evaluated_skill_id")),
             regraded=payload.get("regraded") is True,
         )
 

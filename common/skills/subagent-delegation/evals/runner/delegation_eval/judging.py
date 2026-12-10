@@ -61,6 +61,7 @@ class SessionJudge:
         verdict: Verdict,
         metrics: RunMetrics,
         duration_seconds: float,
+        evaluated_skill_id: str | None,
         regraded: bool,
     ) -> RunRecord:
         subagent_models: list[str] = []
@@ -85,6 +86,7 @@ class SessionJudge:
             subagent_models=tuple(subagent_models),
             spend_by_model=metrics.spend_by_model,
             evaluated_skill_invoked=self.evaluated_skill_name in metrics.skills_invoked,
+            evaluated_skill_id=evaluated_skill_id,
             regraded=regraded,
         )
 

@@ -111,6 +111,16 @@ class RegradeTest(unittest.TestCase):
         self.assertTrue(self.store.metrics_file(run_id).is_file())
         self.assertEqual(list(self.store.work_root.iterdir()), [])
 
+    def test_a_regraded_run_keeps_the_skill_content_the_session_had(self) -> None:
+        case: EvalCase = make_case(self.root / "cases", "idles", "noop")
+        stored: RunRecord = self.run_live(case, Arm.NEW_SKILL)
+        (case.directory / "graders" / "grade.py").write_text(LENIENT_GRADER, encoding="utf-8")
+
+        self.regrade(stored, case)
+
+        self.assertIsNotNone(stored.evaluated_skill_id)
+        self.assertEqual(self.store.load_records()[-1].evaluated_skill_id, stored.evaluated_skill_id)
+
     def test_a_run_after_a_prior_conversation_is_rebuilt_with_both_the_conversation_and_the_run_changes(self) -> None:
         plain_case: EvalCase = make_case(self.root / "cases", "resumes", "recall")
         case: EvalCase = dataclasses.replace(plain_case, prior_conversation=make_prior_conversation(plain_case.directory))

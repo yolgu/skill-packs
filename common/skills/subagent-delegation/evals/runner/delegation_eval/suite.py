@@ -18,6 +18,7 @@ from delegation_eval.config_snapshot import ConfigSnapshot
 from delegation_eval.headless_process import ProcessOutcome, run_headless
 from delegation_eval.judging import SessionJudge, Verdict
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord, RunStore
+from delegation_eval.statistics import final_records
 from delegation_eval.transcript import RunMetrics, parse_transcript_file
 from delegation_eval.workspace import (
     RunWorkspace,
@@ -28,6 +29,10 @@ from delegation_eval.workspace import (
 )
 
 RATE_LIMIT_STREAK_LIMIT: int = 3
+
+
+class EvaluatedSkillChanged(Exception):
+    """The batch already holds runs of another content of the evaluated skill; one arm would mix two skills."""
 
 
 class StopReason(StrEnum):
@@ -74,14 +79,14 @@ class SuiteRunner:
             stop_reason: StopReason | None = _budget_stop(records, plan.budget)
             if stop_reason is not None:
                 return stop_reason
-            record: RunRecord = self._run_one(case, key)
+            record: RunRecord = self._run_one(case, key, _evaluated_skill_ids(records))
             self.store.append(record)
             records.append(record)
             if record.outcome is RunOutcome.HARNESS_ERROR:
                 return StopReason.HARNESS_ERROR
         return StopReason.FINISHED
 
-    def _run_one(self, case: EvalCase, key: RunKey) -> RunRecord:
+    def _run_one(self, case: EvalCase, key: RunKey, skill_ids_in_batch: frozenset[str]) -> RunRecord:
         run_id: str = key.run_id
         workspace: RunWorkspace = create_run_workspace(
             root=self.store.work_root / run_id,
@@ -92,6 +97,7 @@ class SuiteRunner:
             prior_conversation=case.prior_conversation,
         )
         try:
+            _refuse_another_skill_content(workspace.evaluated_skill_id, skill_ids_in_batch)
             resume_session_id: str | None = (
                 None if case.prior_conversation is None
                 else self.harness.install_prior_conversation(case.prior_conversation, workspace)
@@ -114,9 +120,30 @@ class SuiteRunner:
             judge: SessionJudge = SessionJudge(files=self.store, evaluated_skill_name=self.skill_package_dir.name)
             verdict: Verdict = judge.judge(case, key, metrics, workspace.tree_dir)
             self.store.tree_changes_file(run_id).write_text(read_tree_changes(workspace), encoding="utf-8")
-            return judge.record(case, key, verdict, metrics, process.duration_seconds, regraded=False)
+            return judge.record(
+                case, key, verdict, metrics, process.duration_seconds,
+                evaluated_skill_id=workspace.evaluated_skill_id, regraded=False,
+            )
         finally:
             remove_run_workspace(workspace)
+
+
+def _evaluated_skill_ids(records: Sequence[RunRecord]) -> frozenset[str]:
+    """The contents of the evaluated skill that the batch's reported runs had installed."""
+    return frozenset(
+        record.evaluated_skill_id for record in final_records(records) if record.evaluated_skill_id is not None
+    )
+
+
+def _refuse_another_skill_content(installed: str | None, in_batch: frozenset[str]) -> None:
+    """Runs of one arm are compared as one skill, so a batch holds one content of the evaluated skill."""
+    others: frozenset[str] = in_batch - {installed}
+    if installed is not None and others:
+        raise EvaluatedSkillChanged(
+            f"this run would install evaluated skill content {installed}, but the batch holds runs of "
+            f"{', '.join(sorted(others))}. Set those runs aside with set_aside_runs.py, or measure the changed "
+            "skill in a batch of its own."
+        )
 
 
 def _is_finished(key: RunKey, records: Sequence[RunRecord]) -> bool:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from delegation_eval.cases import FIXTURE_SKILL_TEMPLATE_FILE, SKILL_FILE_NAME, FixtureSkill
-from delegation_eval.config_snapshot import SKILLS_DIR_NAME, ConfigSnapshot, materialize_config
+from delegation_eval.config_snapshot import SKILLS_DIR_NAME, ConfigSnapshot, content_identifier, materialize_config
 from delegation_eval.prior_conversation import PriorConversation
 
 PROJECT_SKILLS_PATH: Path = Path(".claude") / "skills"
@@ -32,6 +32,8 @@ class RunWorkspace:
     config_dir: Path
     temp_dir: Path
     start_tree_id: str
+    # Names the content of the evaluated skill as this run has it installed; None when the arm leaves the skill out.
+    evaluated_skill_id: str | None
 
 
 def create_run_workspace(
@@ -55,16 +57,20 @@ def create_run_workspace(
     _lay_out_tree(tree_dir, files_dir, fixture_skills, prior_conversation)
 
     materialize_config(snapshot, config_dir)
-    if skill_package_dir is not None:
-        shutil.copytree(
-            skill_package_dir,
-            config_dir / SKILLS_DIR_NAME / skill_package_dir.name,
-            ignore=shutil.ignore_patterns(*SKILL_PACKAGE_EXCLUDED_NAMES),
-        )
+    evaluated_skill_id: str | None = (
+        None if skill_package_dir is None else _install_evaluated_skill(skill_package_dir, config_dir)
+    )
     return RunWorkspace(
         root=root, tree_dir=tree_dir, config_dir=config_dir, temp_dir=temp_dir,
-        start_tree_id=_name_current_content(tree_dir),
+        start_tree_id=_name_current_content(tree_dir), evaluated_skill_id=evaluated_skill_id,
     )
+
+
+def _install_evaluated_skill(skill_package_dir: Path, config_dir: Path) -> str:
+    """Copy the evaluated skill into the run's configuration and name what was installed."""
+    installed_dir: Path = config_dir / SKILLS_DIR_NAME / skill_package_dir.name
+    shutil.copytree(skill_package_dir, installed_dir, ignore=shutil.ignore_patterns(*SKILL_PACKAGE_EXCLUDED_NAMES))
+    return content_identifier(installed_dir)
 
 
 def remove_run_workspace(workspace: RunWorkspace) -> None:

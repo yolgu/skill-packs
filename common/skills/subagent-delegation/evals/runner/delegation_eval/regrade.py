@@ -91,7 +91,10 @@ class Regrader:
         self.store.move_judgment(run_id, self.superseded)
         new_judgment.move_judgment(run_id, self.store)
         self.store.append(
-            judge.record(case, record.key, verdict, metrics, record.duration_seconds, regraded=True)
+            judge.record(
+                case, record.key, verdict, metrics, record.duration_seconds,
+                evaluated_skill_id=record.evaluated_skill_id, regraded=True,
+            )
         )
         return Regraded(run_id, record.outcome, verdict.outcome, changed_checks)
 
