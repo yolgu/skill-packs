@@ -14,7 +14,9 @@ from dataclasses import dataclass
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseKind, DelegationExpectation
+from delegation_eval.cost_split import UnsplitCause, subagent_share_usd
 from delegation_eval.run_records import RunOutcome, RunRecord
+from delegation_eval.transcript import is_same_model
 
 BOOTSTRAP_RESAMPLES: int = 10_000
 BOOTSTRAP_SEED: int = 20261209
@@ -180,12 +182,12 @@ class RelativeChange:
         return self.change > WORSENING_REVIEW_THRESHOLD or self.interval_low > 0
 
 
-def compare_cost_per_pass(pairs: Sequence[CasePair]) -> RelativeChange | None:
+def compare_cost_per_pass(pairs: Sequence[CasePair], resamples: int = BOOTSTRAP_RESAMPLES) -> RelativeChange | None:
     """Cost per pass is the cost of one pass through the cases over the passes it is expected to yield."""
     priced: list[CasePair] = [
         pair for pair in pairs if pair.baseline.median_cost_usd is not None and pair.candidate.median_cost_usd is not None
     ]
-    return _compare(priced, _cost_per_pass_of_baseline, _cost_per_pass_of_candidate)
+    return _compare(priced, _cost_per_pass_of_baseline, _cost_per_pass_of_candidate, resamples)
 
 
 def compare_duration(pairs: Sequence[CasePair]) -> RelativeChange | None:
@@ -233,6 +235,7 @@ def _compare(
     pairs: Sequence[CasePair],
     baseline_value: Callable[[Sequence[CasePair]], float | None],
     candidate_value: Callable[[Sequence[CasePair]], float | None],
+    resamples: int = BOOTSTRAP_RESAMPLES,
 ) -> RelativeChange | None:
     """Point estimate on all pairs, interval from resampling the pairs with replacement."""
     point: tuple[float, float, float] | None = _relative_change(pairs, baseline_value, candidate_value)
@@ -240,7 +243,7 @@ def _compare(
         return None
     generator: random.Random = random.Random(BOOTSTRAP_SEED)
     resampled_changes: list[float] = []
-    for _ in range(BOOTSTRAP_RESAMPLES):
+    for _ in range(resamples):
         sample: list[CasePair] = generator.choices(pairs, k=len(pairs))
         resampled: tuple[float, float, float] | None = _relative_change(sample, baseline_value, candidate_value)
         if resampled is not None:
@@ -310,7 +313,11 @@ class Headroom:
     direct_runs_with_spawn: int
     baseline_cost_usd: float
     known_subagent_cost_usd: float
-    runs_with_unsplit_cost: int
+    unsplit_runs_by_cause: dict[UnsplitCause, int]
+
+    @property
+    def runs_with_unsplit_cost(self) -> int:
+        return sum(self.unsplit_runs_by_cause.values())
 
     @property
     def spawn_share(self) -> float | None:
@@ -338,34 +345,40 @@ def measure_headroom(records: Sequence[RunRecord], baseline: Arm) -> Headroom:
     direct_records: list[RunRecord] = [
         record for record in baseline_records if record.delegation_expectation is DelegationExpectation.DIRECT
     ]
-    subagent_costs: list[float | None] = [subagent_cost_usd(record) for record in baseline_records]
+    subagent_costs: list[float | UnsplitCause] = [subagent_cost_usd(record) for record in baseline_records]
+    unsplit_causes: list[UnsplitCause] = [cost for cost in subagent_costs if isinstance(cost, UnsplitCause)]
     return Headroom(
         direct_runs=len(direct_records),
         direct_runs_with_spawn=sum(1 for record in direct_records if record.spawn_count > 0),
         baseline_cost_usd=sum(record.cost_usd or 0.0 for record in baseline_records),
-        known_subagent_cost_usd=sum(cost for cost in subagent_costs if cost is not None),
-        runs_with_unsplit_cost=sum(1 for cost in subagent_costs if cost is None),
+        known_subagent_cost_usd=sum(cost for cost in subagent_costs if not isinstance(cost, UnsplitCause)),
+        unsplit_runs_by_cause={cause: unsplit_causes.count(cause) for cause in UnsplitCause if cause in unsplit_causes},
     )
 
 
-def subagent_cost_usd(record: RunRecord) -> float | None:
-    """What the run's subagents cost, when the per-model totals can tell.
+def subagent_cost_usd(record: RunRecord) -> float | UnsplitCause:
+    """What the run's subagents cost, or why it cannot be told.
 
-    The harness reports cost per model, not per agent. The split is exact when the
-    subagents ran on models the parent did not use, and unknown (None) when a
-    subagent shared the parent's model or its model was not observed.
+    The harness reports cost per model, not per agent. A model only subagents ran on is
+    theirs entirely; the session model, when subagents ran on it too, is split by
+    `subagent_share_usd`.
     """
     if record.spawn_count + record.nested_spawn_count == 0:
         return 0.0
     if record.session_model is None or not record.subagent_models:
-        return None
-    if any(_is_same_model(model, record.session_model) for model in record.subagent_models):
-        return None
-    return sum(
-        spend.cost_usd
-        for spend in record.spend_by_model
-        if any(_is_same_model(spend.model, model) for model in record.subagent_models)
-    )
+        return UnsplitCause.SUBAGENT_MODEL_NOT_OBSERVED
+    subagent_cost: float = 0.0
+    for spend in record.spend_by_model:
+        if not any(is_same_model(spend.model, model) for model in record.subagent_models):
+            continue
+        if not is_same_model(spend.model, record.session_model):
+            subagent_cost += spend.cost_usd
+            continue
+        shared_model_part: float | UnsplitCause = subagent_share_usd(spend)
+        if isinstance(shared_model_part, UnsplitCause):
+            return shared_model_part
+        subagent_cost += shared_model_part
+    return subagent_cost
 
 
 def parent_model_cost_share(records: Sequence[RunRecord], arm: Arm) -> float | None:
@@ -379,7 +392,7 @@ def parent_model_cost_share(records: Sequence[RunRecord], arm: Arm) -> float | N
         for record in arm_records
         if record.session_model is not None
         for spend in record.spend_by_model
-        if _is_same_model(spend.model, record.session_model)
+        if is_same_model(spend.model, record.session_model)
     )
     return parent_cost / total_cost
 
@@ -399,13 +412,6 @@ def consecutive_pass_rate(summaries: Sequence[CaseArmSummary]) -> float | None:
     if not eligible:
         return None
     return sum(1 for summary in eligible if summary.passed_first_repeats) / len(eligible)
-
-
-def _is_same_model(first: str, second: str) -> bool:
-    """Model names differ by date or context-window suffixes between the session line and the usage table."""
-    first_base: str = first.split("[", 1)[0]
-    second_base: str = second.split("[", 1)[0]
-    return first_base.startswith(second_base) or second_base.startswith(first_base)
 
 
 def _percentile(ordered: Sequence[float], fraction: float) -> float:

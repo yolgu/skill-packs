@@ -1,7 +1,9 @@
+import dataclasses
 import unittest
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import DelegationExpectation
+from delegation_eval.cost_split import UnsplitCause
 from delegation_eval.run_records import RunOutcome, RunRecord
 from delegation_eval.statistics import (
     CasePair,
@@ -24,11 +26,32 @@ from delegation_eval.statistics import (
     subagent_cost_usd,
     summarize,
 )
-from tests.support import SESSION_MODEL, make_record, make_spend
+from delegation_eval.transcript import ModelSpend, TokenCounts
+from tests.support import SESSION_MODEL, make_record, make_spend, make_tokens
 
 BASE: Arm = Arm.NO_SKILL
 NEW: Arm = Arm.NEW_SKILL
 CHILD_MODEL: str = "claude-haiku-5-5"
+# A run whose subagent ran on the session model. At claude-opus-5-5 list prices (dollars per million
+# tokens: input 4, output 20, cache read 0.2, five-minute cache write 5, one-hour cache write 8):
+#   main conversation: 12*4 + 3,000*20 + 45,000*0.2 + 6,000*8            = 117,048 -> $0.117048
+#   subagent:          10*4 + 2,000*20 + 10,000*0.2 + 12,000*5           = 102,040 -> $0.102040
+#   reported total:                                                                 $0.219088
+MAIN_CONVERSATION_TOKENS: TokenCounts = make_tokens(input_tokens=12, output_tokens=3_000, cache_read=45_000, cache_write_1h=6_000)
+SUBAGENT_TOKENS: TokenCounts = make_tokens(input_tokens=10, output_tokens=2_000, cache_read=10_000, cache_write_5m=12_000)
+SHARED_MODEL_COST_USD: float = 0.219088
+SHARED_MODEL_SUBAGENT_COST_USD: float = 0.102040
+
+
+def shared_model_record(
+    case: str = "a",
+    cost_usd: float = SHARED_MODEL_COST_USD,
+    tokens: TokenCounts | None = MAIN_CONVERSATION_TOKENS + SUBAGENT_TOKENS,
+    main_conversation_tokens: TokenCounts | None = MAIN_CONVERSATION_TOKENS,
+    model: str = SESSION_MODEL,
+) -> RunRecord:
+    spend: ModelSpend = make_spend(model, cost_usd, tokens=tokens, main_conversation_tokens=main_conversation_tokens)
+    return make_record(case, BASE, cost_usd=cost_usd, spawn_count=1, subagent_models=(model,), spend_by_model=(spend,))
 
 
 def pairs_of(records: list[RunRecord]) -> list[CasePair]:
@@ -203,10 +226,54 @@ class DelegationTest(unittest.TestCase):
 
         self.assertEqual(subagent_cost_usd(record), 0.2)
 
-    def test_subagent_cost_is_unknown_when_a_subagent_shared_the_session_model(self) -> None:
+    def test_subagent_cost_on_the_session_model_is_the_reported_cost_less_the_main_conversation_at_list_price(self) -> None:
+        subagent_cost: float | UnsplitCause = subagent_cost_usd(shared_model_record())
+
+        assert not isinstance(subagent_cost, UnsplitCause)
+        self.assertAlmostEqual(subagent_cost, SHARED_MODEL_SUBAGENT_COST_USD, places=12)
+
+    def test_a_session_model_cost_the_list_price_does_not_reproduce_stays_unsplit(self) -> None:
+        record: RunRecord = shared_model_record(cost_usd=SHARED_MODEL_COST_USD * 1.01)
+
+        self.assertIs(subagent_cost_usd(record), UnsplitCause.COST_NOT_REPRODUCED)
+
+    def test_a_session_model_without_a_derived_list_price_stays_unsplit(self) -> None:
+        record: RunRecord = shared_model_record(model="claude-mythical-1")
+        record = dataclasses.replace(record, session_model="claude-mythical-1")
+
+        self.assertIs(subagent_cost_usd(record), UnsplitCause.NO_LIST_PRICE)
+
+    def test_the_session_model_stays_unsplit_when_the_main_conversation_share_is_unknown(self) -> None:
+        self.assertIs(
+            subagent_cost_usd(shared_model_record(main_conversation_tokens=None)),
+            UnsplitCause.MAIN_CONVERSATION_TOKENS_UNKNOWN,
+        )
+
+    def test_a_record_stored_before_token_counts_were_kept_stays_unsplit_on_a_shared_model(self) -> None:
         record: RunRecord = make_record("a", BASE, spawn_count=1, subagent_models=(f"{SESSION_MODEL}[1m]",))
 
-        self.assertIsNone(subagent_cost_usd(record))
+        self.assertIs(subagent_cost_usd(record), UnsplitCause.TOKENS_NOT_RECORDED)
+
+    def test_subagents_on_the_session_model_and_on_another_model_add_up(self) -> None:
+        record: RunRecord = dataclasses.replace(
+            shared_model_record(),
+            subagent_models=(SESSION_MODEL, CHILD_MODEL),
+            spend_by_model=(
+                make_spend(SESSION_MODEL, SHARED_MODEL_COST_USD, tokens=MAIN_CONVERSATION_TOKENS + SUBAGENT_TOKENS,
+                           main_conversation_tokens=MAIN_CONVERSATION_TOKENS),
+                make_spend(CHILD_MODEL, 0.25),
+            ),
+        )
+
+        subagent_cost: float | UnsplitCause = subagent_cost_usd(record)
+
+        assert not isinstance(subagent_cost, UnsplitCause)
+        self.assertAlmostEqual(subagent_cost, SHARED_MODEL_SUBAGENT_COST_USD + 0.25, places=12)
+
+    def test_subagent_cost_is_unknown_when_no_subagent_model_was_observed(self) -> None:
+        record: RunRecord = make_record("a", BASE, spawn_count=1)
+
+        self.assertIs(subagent_cost_usd(record), UnsplitCause.SUBAGENT_MODEL_NOT_OBSERVED)
 
     def test_a_run_without_subagents_spent_nothing_on_them(self) -> None:
         self.assertEqual(subagent_cost_usd(make_record("a", BASE)), 0.0)
@@ -254,7 +321,19 @@ class HeadroomTest(unittest.TestCase):
         headroom: Headroom = measure_headroom(records, BASE)
 
         self.assertEqual(headroom.runs_with_unsplit_cost, 1)
+        self.assertEqual(headroom.unsplit_runs_by_cause, {UnsplitCause.TOKENS_NOT_RECORDED: 1})
         self.assertIsNone(headroom.has_room_to_save)
+
+    def test_a_split_shared_model_run_counts_toward_the_cost_share_and_a_mismatched_one_is_counted_unsplit(self) -> None:
+        records: list[RunRecord] = [
+            shared_model_record("split"),
+            shared_model_record("mismatched", cost_usd=SHARED_MODEL_COST_USD * 1.01),
+        ]
+
+        headroom: Headroom = measure_headroom(records, BASE)
+
+        self.assertAlmostEqual(headroom.known_subagent_cost_usd, SHARED_MODEL_SUBAGENT_COST_USD, places=12)
+        self.assertEqual(headroom.unsplit_runs_by_cause, {UnsplitCause.COST_NOT_REPRODUCED: 1})
 
     def test_only_the_baseline_arm_is_measured(self) -> None:
         records: list[RunRecord] = [make_record("d", BASE), make_record("d", NEW, spawn_count=4)]

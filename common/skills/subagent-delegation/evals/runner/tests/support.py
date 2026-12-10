@@ -18,7 +18,7 @@ from delegation_eval.prior_conversation import (
     WriteFile,
 )
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord
-from delegation_eval.transcript import EndState, ModelSpend
+from delegation_eval.transcript import EndState, ModelSpend, TokenCounts
 
 FAKE_CLAUDE: Path = Path(__file__).resolve().parent / "fake_claude.py"
 SESSION_MODEL: str = "claude-opus-5-5"
@@ -185,8 +185,23 @@ def make_record(
     )
 
 
-def make_spend(model: str, cost_usd: float, cost_basis: str | None = "list") -> ModelSpend:
+def make_spend(
+    model: str,
+    cost_usd: float,
+    cost_basis: str | None = "list",
+    tokens: TokenCounts | None = None,
+    main_conversation_tokens: TokenCounts | None = None,
+) -> ModelSpend:
     return ModelSpend(
-        model=model, input_tokens=100, output_tokens=50, cache_read_tokens=1000,
-        cache_creation_tokens=10, cost_usd=cost_usd, cost_basis=cost_basis,
+        model=model, tokens=tokens, main_conversation_tokens=main_conversation_tokens, cost_usd=cost_usd,
+        cost_basis=cost_basis,
+    )
+
+
+def make_tokens(
+    input_tokens: int = 0, output_tokens: int = 0, cache_read: int = 0, cache_write_5m: int = 0, cache_write_1h: int = 0
+) -> TokenCounts:
+    return TokenCounts(
+        input_tokens=input_tokens, output_tokens=output_tokens, cache_read_tokens=cache_read,
+        cache_write_5m_tokens=cache_write_5m, cache_write_1h_tokens=cache_write_1h,
     )

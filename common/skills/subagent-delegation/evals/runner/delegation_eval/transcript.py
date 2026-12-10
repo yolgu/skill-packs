@@ -11,6 +11,14 @@ Facts the parsing relies on, from the Claude Code headless documentation:
 - Per-request input and cache token counts are accurate; per-request output counts are
   placeholders. Totals and costs therefore come from the `result` messages.
 
+Seen on Claude Code 2.1.335, checked against stored runs on 2026-12-10:
+- Each `result` message's `usage` covers the main conversation's requests of that turn only,
+  output included. A turn the budget limit ends reports an empty `usage`, so the main
+  conversation's output is known only when the results' input and cache counts add up to
+  those of its requests.
+- Cache writes come in two lifetimes billed at different prices: the main conversation
+  writes one-hour entries, subagents write five-minute entries.
+
 Seen on Claude Code 2.1.335:
 - A subagent is started in the background even when the call does not ask for it. The
   parent's turn ends, and the subagent's completion starts another turn, so one run
@@ -59,12 +67,50 @@ class SubagentRun:
 
 
 @dataclass(frozen=True)
-class ModelSpend:
-    model: str
+class TokenCounts:
+    """Tokens by the kinds that are billed at different prices."""
+
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
-    cache_creation_tokens: int
+    cache_write_5m_tokens: int
+    cache_write_1h_tokens: int
+
+    def __add__(self, other: "TokenCounts") -> "TokenCounts":
+        return TokenCounts(
+            input_tokens=self.input_tokens + other.input_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+            cache_read_tokens=self.cache_read_tokens + other.cache_read_tokens,
+            cache_write_5m_tokens=self.cache_write_5m_tokens + other.cache_write_5m_tokens,
+            cache_write_1h_tokens=self.cache_write_1h_tokens + other.cache_write_1h_tokens,
+        )
+
+    def without_output(self) -> "TokenCounts":
+        return dataclasses.replace(self, output_tokens=0)
+
+    def fits_within(self, other: "TokenCounts") -> bool:
+        return all(
+            getattr(self, field.name) <= getattr(other, field.name) for field in dataclasses.fields(TokenCounts)
+        )
+
+
+NO_TOKENS: TokenCounts = TokenCounts(
+    input_tokens=0, output_tokens=0, cache_read_tokens=0, cache_write_5m_tokens=0, cache_write_1h_tokens=0
+)
+
+
+@dataclass(frozen=True)
+class ModelSpend:
+    """What one model was billed for in a run, and how much of it the main conversation made.
+
+    `tokens` is None when the usage table did not split cache writes by lifetime, and in
+    records stored before it was kept. `main_conversation_tokens` is None when the
+    transcript does not account for the main conversation's part of this model.
+    """
+
+    model: str
+    tokens: TokenCounts | None
+    main_conversation_tokens: TokenCounts | None
     cost_usd: float
     cost_basis: str | None
 
@@ -125,6 +171,7 @@ class _TranscriptReader:
         self._spawn_inputs: dict[str, dict[str, object]] = {}
         self._spawn_is_nested: dict[str, bool] = {}
         self._models_by_parent: dict[str, list[str]] = {}
+        self._main_requests: dict[str, tuple[str, TokenCounts | None]] = {}
         self._skills_invoked: list[str] = []
         self._parent_read_paths: set[str] = set()
         self._subagent_read_paths: set[str] = set()
@@ -173,6 +220,9 @@ class _TranscriptReader:
         if parent_tool_use_id is None:
             self._last_assistant_error = _text(event.get("error"))
             self._raise_parent_context_peak(_mapping(message.get("usage")))
+            message_id: str | None = _text(message.get("id"))
+            if message_id is not None and model is not None and model != SYNTHETIC_MODEL_NAME:
+                self._main_requests.setdefault(message_id, (model, _request_tokens(_mapping(message.get("usage")))))
         elif model is not None and model != SYNTHETIC_MODEL_NAME:
             observed: list[str] = self._models_by_parent.setdefault(parent_tool_use_id, [])
             if model not in observed:
@@ -245,7 +295,7 @@ class _TranscriptReader:
             num_turns=self._sum_over_turns("num_turns"),
             duration_ms=self._sum_over_turns("duration_ms"),
             total_cost_usd=_optional_number(result.get("total_cost_usd")),
-            spend_by_model=_spend_by_model(_mapping(result.get("modelUsage"))),
+            spend_by_model=self._spend_by_model(_mapping(result.get("modelUsage"))),
             final_message=_text(result.get("result")) or self._last_parent_text,
         )
 
@@ -273,6 +323,47 @@ class _TranscriptReader:
     def _hit_rate_limit(self, result: dict[str, object]) -> bool:
         return result.get("api_error_status") == RATE_LIMIT_STATUS or self._last_assistant_error == RATE_LIMIT_ERROR
 
+    def _spend_by_model(self, model_usage: dict[str, object]) -> tuple[ModelSpend, ...]:
+        main_tokens: TokenCounts | None = self._main_conversation_tokens()
+        main_models: set[str] = {model for model, _ in self._main_requests.values()}
+        spends: list[ModelSpend] = []
+        for model, raw_usage in model_usage.items():
+            usage: dict[str, object] = _mapping(raw_usage)
+            tokens: TokenCounts | None = _model_usage_tokens(usage)
+            main_share: TokenCounts | None
+            if main_tokens is None:
+                main_share = None
+            elif not any(is_same_model(model, main_model) for main_model in main_models):
+                main_share = NO_TOKENS
+            elif len(main_models) == 1 and (tokens is None or main_tokens.fits_within(tokens)):
+                main_share = main_tokens
+            else:
+                # Output counts are not reported per model, so a main conversation on two models cannot be split.
+                main_share = None
+            spends.append(
+                ModelSpend(
+                    model=model,
+                    tokens=tokens,
+                    main_conversation_tokens=main_share,
+                    cost_usd=_optional_number(usage.get("costUSD")) or 0.0,
+                    cost_basis=_text(usage.get("costBasis")),
+                )
+            )
+        return tuple(spends)
+
+    def _main_conversation_tokens(self) -> TokenCounts | None:
+        """The main conversation's tokens over all turns, when its requests and its results agree."""
+        reported: TokenCounts | None = NO_TOKENS
+        for result in self._results:
+            turn_tokens: TokenCounts | None = _request_tokens(_mapping(result.get("usage")))
+            reported = None if reported is None or turn_tokens is None else reported + turn_tokens
+        requested: TokenCounts | None = NO_TOKENS
+        for _, request_tokens in self._main_requests.values():
+            requested = None if requested is None or request_tokens is None else requested + request_tokens
+        if reported is None or requested is None or reported.without_output() != requested.without_output():
+            return None
+        return reported
+
     def _subagent_runs(self) -> tuple[SubagentRun, ...]:
         return tuple(
             SubagentRun(
@@ -288,22 +379,56 @@ class _TranscriptReader:
         )
 
 
-def _spend_by_model(model_usage: dict[str, object]) -> tuple[ModelSpend, ...]:
-    spends: list[ModelSpend] = []
-    for model, raw_usage in model_usage.items():
-        usage: dict[str, object] = _mapping(raw_usage)
-        spends.append(
-            ModelSpend(
-                model=model,
-                input_tokens=_integer(usage.get("inputTokens")),
-                output_tokens=_integer(usage.get("outputTokens")),
-                cache_read_tokens=_integer(usage.get("cacheReadInputTokens")),
-                cache_creation_tokens=_integer(usage.get("cacheCreationInputTokens")),
-                cost_usd=_optional_number(usage.get("costUSD")) or 0.0,
-                cost_basis=_text(usage.get("costBasis")),
-            )
-        )
-    return tuple(spends)
+def is_same_model(first: str, second: str) -> bool:
+    """Model names differ by date or context-window suffixes between the session line and the usage table."""
+    first_base: str = first.split("[", 1)[0]
+    second_base: str = second.split("[", 1)[0]
+    return first_base.startswith(second_base) or second_base.startswith(first_base)
+
+
+def _request_tokens(usage: dict[str, object]) -> TokenCounts | None:
+    """Tokens of a request or a turn, in the API's usage shape; None when cache writes are not split by lifetime."""
+    cache_writes: dict[str, object] = _mapping(usage.get("cache_creation"))
+    return _token_counts(
+        input_tokens=usage.get("input_tokens"),
+        output_tokens=usage.get("output_tokens"),
+        cache_read_tokens=usage.get("cache_read_input_tokens"),
+        cache_write_tokens=usage.get("cache_creation_input_tokens"),
+        cache_write_5m_tokens=cache_writes.get("ephemeral_5m_input_tokens"),
+        cache_write_1h_tokens=cache_writes.get("ephemeral_1h_input_tokens"),
+    )
+
+
+def _model_usage_tokens(usage: dict[str, object]) -> TokenCounts | None:
+    """Tokens of one model in the result's usage table; None when cache writes are not split by lifetime."""
+    return _token_counts(
+        input_tokens=usage.get("inputTokens"),
+        output_tokens=usage.get("outputTokens"),
+        cache_read_tokens=usage.get("cacheReadInputTokens"),
+        cache_write_tokens=usage.get("cacheCreationInputTokens"),
+        cache_write_5m_tokens=usage.get("cacheCreationEphemeral5mInputTokens"),
+        cache_write_1h_tokens=usage.get("cacheCreationEphemeral1hInputTokens"),
+    )
+
+
+def _token_counts(
+    input_tokens: object,
+    output_tokens: object,
+    cache_read_tokens: object,
+    cache_write_tokens: object,
+    cache_write_5m_tokens: object,
+    cache_write_1h_tokens: object,
+) -> TokenCounts | None:
+    counts: TokenCounts = TokenCounts(
+        input_tokens=_integer(input_tokens),
+        output_tokens=_integer(output_tokens),
+        cache_read_tokens=_integer(cache_read_tokens),
+        cache_write_5m_tokens=_integer(cache_write_5m_tokens),
+        cache_write_1h_tokens=_integer(cache_write_1h_tokens),
+    )
+    if counts.cache_write_5m_tokens + counts.cache_write_1h_tokens != _integer(cache_write_tokens):
+        return None
+    return counts
 
 
 def _text(value: object) -> str | None:

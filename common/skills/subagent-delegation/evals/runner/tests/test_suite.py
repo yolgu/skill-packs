@@ -9,6 +9,8 @@ from delegation_eval.cases import CaseEnvironment, DelegationExpectation, EvalCa
 from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
 from delegation_eval.suite import StopReason, SuiteBudget, SuitePlan, SuiteRunner
+from delegation_eval.cost_split import UnsplitCause
+from delegation_eval.statistics import subagent_cost_usd
 from delegation_eval.transcript import EndState
 from tests.support import (
     EVALUATED_SKILL_NAME,
@@ -126,6 +128,16 @@ class SuiteRunTest(unittest.TestCase):
         self.assertEqual(record.parent_context_peak_tokens, 4010)
         self.assertEqual({spend.model: spend.cost_usd for spend in record.spend_by_model}, {"claude-opus-5-5": 0.4, "claude-haiku-5-5": 0.1})
         self.assertEqual(record.delegation_expectation, DelegationExpectation.WORTHWHILE)
+
+    def test_a_stored_record_splits_the_cost_of_a_subagent_that_ran_on_the_session_model(self) -> None:
+        """The fake session's docstring works the split out by hand: $0.102040 of $0.219088 went to the subagent."""
+        self.runner.run(self.plan([self.case("delegates", "delegate-on-session-model")], arms=(Arm.NEW_SKILL,)))
+
+        record: RunRecord = self.store.load_records()[0]
+        subagent_cost: float | UnsplitCause = subagent_cost_usd(record)
+        assert not isinstance(subagent_cost, UnsplitCause)
+        self.assertAlmostEqual(subagent_cost, 0.102040, places=12)
+        self.assertAlmostEqual(record.cost_usd or 0.0, 0.219088, places=12)
 
     def test_running_again_continues_instead_of_repeating_finished_runs(self) -> None:
         plan: SuitePlan = self.plan([self.case("fixes", "fix")], repeats=2)

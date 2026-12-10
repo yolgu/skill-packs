@@ -53,7 +53,19 @@ def resumed_session_file(arguments: list[str]) -> Path | None:
     return Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / project_name / f"{session_ids[0]}.jsonl"
 
 
-def assistant(model: str, block: dict[str, object], parent_tool_use_id: str | None = None, context_tokens: int = 1000) -> None:
+def request_usage(input_tokens: int, cache_read: int, cache_write_5m: int, cache_write_1h: int,
+                  output_tokens: int = 1) -> dict[str, object]:
+    """Usage in the API's shape; on a request the output count is a placeholder, on a turn's result it is real."""
+    return {
+        "input_tokens": input_tokens, "cache_read_input_tokens": cache_read,
+        "cache_creation_input_tokens": cache_write_5m + cache_write_1h,
+        "cache_creation": {"ephemeral_5m_input_tokens": cache_write_5m, "ephemeral_1h_input_tokens": cache_write_1h},
+        "output_tokens": output_tokens,
+    }
+
+
+def assistant(model: str, block: dict[str, object], parent_tool_use_id: str | None = None, context_tokens: int = 1000,
+              usage: dict[str, object] | None = None) -> None:
     emit({
         "type": "assistant",
         "parent_tool_use_id": parent_tool_use_id,
@@ -61,7 +73,7 @@ def assistant(model: str, block: dict[str, object], parent_tool_use_id: str | No
             "id": f"msg_{time.monotonic_ns()}",
             "model": model,
             "content": [block],
-            "usage": {"input_tokens": 10, "cache_read_input_tokens": context_tokens, "cache_creation_input_tokens": 0, "output_tokens": 1},
+            "usage": usage or {"input_tokens": 10, "cache_read_input_tokens": context_tokens, "cache_creation_input_tokens": 0, "output_tokens": 1},
         },
     })
 
@@ -71,7 +83,14 @@ def tool_use(tool_use_id: str, name: str, tool_input: dict[str, object]) -> dict
 
 
 def result(model: str, cost_by_model: dict[str, float], subtype: str = "success", is_error: bool = False,
-           api_error_status: int | None = None, text: str = "done") -> None:
+           api_error_status: int | None = None, text: str = "done",
+           turn_usage: dict[str, object] | None = None, model_usage: dict[str, dict[str, object]] | None = None) -> None:
+    """A turn's result; `model_usage`, when given, replaces the placeholder usage table built from `cost_by_model`."""
+    usage_table: dict[str, dict[str, object]] = model_usage or {
+        name: {"inputTokens": 100, "outputTokens": 50, "cacheReadInputTokens": 1000,
+               "cacheCreationInputTokens": 10, "costUSD": cost, "costBasis": "list"}
+        for name, cost in cost_by_model.items()
+    }
     emit({
         "type": "result",
         "subtype": subtype,
@@ -80,14 +99,21 @@ def result(model: str, cost_by_model: dict[str, float], subtype: str = "success"
         "num_turns": 3,
         "duration_ms": 1200,
         "result": text,
-        "total_cost_usd": sum(cost_by_model.values()),
+        "total_cost_usd": sum(float(usage["costUSD"]) for usage in usage_table.values()),  # type: ignore[arg-type]
         "permission_denials": [],
-        "modelUsage": {
-            name: {"inputTokens": 100, "outputTokens": 50, "cacheReadInputTokens": 1000,
-                   "cacheCreationInputTokens": 10, "costUSD": cost, "costBasis": "list"}
-            for name, cost in cost_by_model.items()
-        },
+        "usage": turn_usage or {},
+        "modelUsage": usage_table,
     })
+
+
+def model_usage_entry(input_tokens: int, output_tokens: int, cache_read: int, cache_write_5m: int, cache_write_1h: int,
+                      cost_usd: float) -> dict[str, object]:
+    return {
+        "inputTokens": input_tokens, "outputTokens": output_tokens, "cacheReadInputTokens": cache_read,
+        "cacheCreationInputTokens": cache_write_5m + cache_write_1h,
+        "cacheCreationEphemeral5mInputTokens": cache_write_5m, "cacheCreationEphemeral1hInputTokens": cache_write_1h,
+        "costUSD": cost_usd, "costBasis": "list",
+    }
 
 
 def play_fix(model: str) -> None:
@@ -109,6 +135,31 @@ def play_delegate(model: str) -> None:
     assistant(SUBAGENT_MODEL, tool_use("toolu_child_write", "Write", {"file_path": "answer.txt"}), parent_tool_use_id="toolu_spawn")
     Path("answer.txt").write_text("fixed\n", encoding="utf-8")
     result(model, {model: 0.4, SUBAGENT_MODEL: 0.1})
+
+
+def play_delegate_on_session_model(model: str) -> None:
+    """A background subagent on the session model whose completion wakes the session for a second turn.
+
+    The costs are the CLI's list prices for claude-opus-5-5 (dollars per million tokens: input 4,
+    output 20, cache read 0.2, five-minute cache write 5, one-hour cache write 8). The main
+    conversation made 12 input, 3,000 output, 45,000 cache-read and 6,000 one-hour cache-write
+    tokens, $0.117048; the subagent made the rest, $0.102040, of the $0.219088 total.
+    """
+    assistant(model, tool_use("toolu_spawn", "Agent", {"subagent_type": "general-purpose", "description": "Fix it"}),
+              usage=request_usage(input_tokens=10, cache_read=20_000, cache_write_5m=0, cache_write_1h=5_000))
+    assistant(model, tool_use("toolu_child_read", "Read", {"file_path": "README.md"}), parent_tool_use_id="toolu_spawn",
+              usage=request_usage(input_tokens=6, cache_read=0, cache_write_5m=10_000, cache_write_1h=0))
+    assistant(model, tool_use("toolu_child_write", "Write", {"file_path": "answer.txt"}), parent_tool_use_id="toolu_spawn",
+              usage=request_usage(input_tokens=4, cache_read=10_000, cache_write_5m=2_000, cache_write_1h=0))
+    Path("answer.txt").write_text("fixed\n", encoding="utf-8")
+    result(model, {}, text="Waiting for the subagent.",
+           turn_usage=request_usage(input_tokens=10, cache_read=20_000, cache_write_5m=0, cache_write_1h=5_000, output_tokens=2_000),
+           model_usage={model: model_usage_entry(20, 4_000, 30_000, 12_000, 5_000, cost_usd=0.18608)})
+    assistant(model, {"type": "text", "text": "The subagent fixed it."},
+              usage=request_usage(input_tokens=2, cache_read=25_000, cache_write_5m=0, cache_write_1h=1_000))
+    result(model, {}, text="The subagent fixed it.",
+           turn_usage=request_usage(input_tokens=2, cache_read=25_000, cache_write_5m=0, cache_write_1h=1_000, output_tokens=1_000),
+           model_usage={model: model_usage_entry(22, 5_000, 55_000, 12_000, 6_000, cost_usd=0.219088)})
 
 
 def play_recall(model: str) -> None:
@@ -176,6 +227,7 @@ def play_skill_then_read(model: str) -> None:
 SCENARIOS: dict[str, Callable[[str], None]] = {
     "fix": play_fix,
     "delegate": play_delegate,
+    "delegate-on-session-model": play_delegate_on_session_model,
     "use-case-tool": play_use_case_tool,
     "noop": play_noop,
     "recall": play_recall,

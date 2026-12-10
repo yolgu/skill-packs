@@ -48,6 +48,7 @@ class ReportTest(unittest.TestCase):
     def test_reports_the_headroom_inputs_and_the_unnecessary_delegation_rate(self) -> None:
         self.assertIn("서브에이전트를 띄운 비율: 25% (1/4)", self.report)
         self.assertIn("나누지 못한 실행 1건", self.report)
+        self.assertIn("  - 종류별 토큰 수를 남기기 전에 저장된 기록: 1건", self.report)
         self.assertIn("판정: 절감 여지 있음", self.report)
         self.assertIn("| no_skill | 1 | 0 | 1 | 3 | 25% |", self.report)
 

@@ -1,10 +1,43 @@
 import json
 import unittest
 
-from delegation_eval.transcript import EndState, RunMetrics, StreamStep, parse_transcript, read_stream_step
+from delegation_eval.transcript import (
+    NO_TOKENS,
+    EndState,
+    ModelSpend,
+    RunMetrics,
+    StreamStep,
+    TokenCounts,
+    parse_transcript,
+    read_stream_step,
+)
+from tests.support import make_tokens
 
 PARENT_MODEL: str = "claude-opus-5-5"
 CHILD_MODEL: str = "claude-haiku-5-5"
+
+
+def api_usage(tokens: TokenCounts) -> dict[str, object]:
+    return {
+        "input_tokens": tokens.input_tokens, "output_tokens": tokens.output_tokens,
+        "cache_read_input_tokens": tokens.cache_read_tokens,
+        "cache_creation_input_tokens": tokens.cache_write_5m_tokens + tokens.cache_write_1h_tokens,
+        "cache_creation": {
+            "ephemeral_5m_input_tokens": tokens.cache_write_5m_tokens,
+            "ephemeral_1h_input_tokens": tokens.cache_write_1h_tokens,
+        },
+    }
+
+
+def usage_table_entry(tokens: TokenCounts, cost_usd: float) -> dict[str, object]:
+    return {
+        "inputTokens": tokens.input_tokens, "outputTokens": tokens.output_tokens,
+        "cacheReadInputTokens": tokens.cache_read_tokens,
+        "cacheCreationInputTokens": tokens.cache_write_5m_tokens + tokens.cache_write_1h_tokens,
+        "cacheCreationEphemeral5mInputTokens": tokens.cache_write_5m_tokens,
+        "cacheCreationEphemeral1hInputTokens": tokens.cache_write_1h_tokens,
+        "costUSD": cost_usd, "costBasis": "list",
+    }
 
 
 def init_line(skills: list[str] | None = None, tools: list[str] | None = None) -> str:
@@ -21,13 +54,15 @@ def assistant_line(
     message_id: str = "msg_1",
     context_tokens: int = 0,
     error: str | None = None,
+    usage: TokenCounts | None = None,
 ) -> str:
     event: dict[str, object] = {
         "type": "assistant",
         "parent_tool_use_id": parent_tool_use_id,
         "message": {
             "id": message_id, "model": model, "content": blocks,
-            "usage": {"input_tokens": 5, "cache_read_input_tokens": context_tokens, "cache_creation_input_tokens": 0},
+            "usage": api_usage(usage) if usage is not None
+            else {"input_tokens": 5, "cache_read_input_tokens": context_tokens, "cache_creation_input_tokens": 0},
         },
     }
     if error is not None:
@@ -42,12 +77,14 @@ def tool_use(tool_use_id: str, name: str, tool_input: dict[str, object]) -> dict
 def result_line(
     subtype: str = "success", is_error: bool = False, api_error_status: int | None = None,
     text: str = "All done.", num_turns: int = 7,
+    turn_usage: TokenCounts | None = None, model_usage: dict[str, dict[str, object]] | None = None,
 ) -> str:
     return json.dumps({
         "type": "result", "subtype": subtype, "is_error": is_error, "api_error_status": api_error_status,
         "num_turns": num_turns, "duration_ms": 4200, "result": text, "total_cost_usd": 0.75,
         "permission_denials": [{"tool_name": "Bash"}],
-        "modelUsage": {
+        "usage": api_usage(turn_usage) if turn_usage is not None else {},
+        "modelUsage": model_usage or {
             PARENT_MODEL: {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 30,
                            "cacheCreationInputTokens": 40, "costUSD": 0.6, "costBasis": "list"},
             CHILD_MODEL: {"inputTokens": 1, "outputTokens": 2, "cacheReadInputTokens": 3,
@@ -212,6 +249,68 @@ class TranscriptParsingTest(unittest.TestCase):
 
         self.assertEqual(payload["end_state"], "completed")
         self.assertEqual(payload["subagent_runs"][0]["tool_use_id"], "toolu_s")  # type: ignore[index]
+
+
+class MainConversationTokensTest(unittest.TestCase):
+    """The main conversation's share of each model, read from its requests and its turns' results."""
+
+    PARENT_FIRST_TURN: TokenCounts = make_tokens(input_tokens=10, output_tokens=2_000, cache_read=20_000, cache_write_1h=5_000)
+    PARENT_SECOND_TURN: TokenCounts = make_tokens(input_tokens=2, output_tokens=1_000, cache_read=25_000, cache_write_1h=1_000)
+    SUBAGENT: TokenCounts = make_tokens(input_tokens=10, output_tokens=2_000, cache_read=10_000, cache_write_5m=12_000)
+
+    def session_model_lines(self, second_turn_usage: TokenCounts | None) -> list[str]:
+        """Two turns; per-request output counts are placeholders (1), as the real CLI writes them."""
+        totals: TokenCounts = self.PARENT_FIRST_TURN + self.PARENT_SECOND_TURN + self.SUBAGENT
+        placeholder_output: TokenCounts = make_tokens(output_tokens=1)
+        return [
+            init_line(),
+            assistant_line([tool_use("toolu_spawn", "Agent", {})], message_id="msg_p1",
+                           usage=self.PARENT_FIRST_TURN.without_output() + placeholder_output),
+            assistant_line([], message_id="msg_p1", usage=self.PARENT_FIRST_TURN.without_output() + placeholder_output),
+            assistant_line([], parent_tool_use_id="toolu_spawn", message_id="msg_s1",
+                           usage=self.SUBAGENT.without_output() + placeholder_output),
+            result_line(turn_usage=self.PARENT_FIRST_TURN,
+                        model_usage={PARENT_MODEL: usage_table_entry(self.PARENT_FIRST_TURN + self.SUBAGENT, 0.2)}),
+            assistant_line([], message_id="msg_p2", usage=self.PARENT_SECOND_TURN.without_output() + placeholder_output),
+            result_line(turn_usage=second_turn_usage, model_usage={PARENT_MODEL: usage_table_entry(totals, 0.3)}),
+        ]
+
+    def test_the_main_conversation_share_sums_its_turns_and_takes_output_from_the_results(self) -> None:
+        metrics: RunMetrics = parse_transcript(self.session_model_lines(self.PARENT_SECOND_TURN), timed_out=False)
+
+        spend: ModelSpend = metrics.spend_by_model[0]
+        self.assertEqual(spend.tokens, self.PARENT_FIRST_TURN + self.PARENT_SECOND_TURN + self.SUBAGENT)
+        self.assertEqual(spend.main_conversation_tokens, make_tokens(
+            input_tokens=12, output_tokens=3_000, cache_read=45_000, cache_write_1h=6_000,
+        ))
+
+    def test_a_turn_whose_result_reports_no_usage_leaves_the_main_conversation_share_unknown(self) -> None:
+        """A turn ended by the budget limit reports an empty usage, so its output is lost."""
+        metrics: RunMetrics = parse_transcript(self.session_model_lines(second_turn_usage=None), timed_out=False)
+
+        self.assertIsNone(metrics.spend_by_model[0].main_conversation_tokens)
+
+    def test_a_model_only_subagents_ran_on_has_no_main_conversation_share(self) -> None:
+        parent: TokenCounts = make_tokens(input_tokens=3, output_tokens=500, cache_read=9_000, cache_write_1h=700)
+        child: TokenCounts = make_tokens(input_tokens=4, output_tokens=800, cache_read=5_000, cache_write_5m=2_000)
+        lines: list[str] = [
+            assistant_line([tool_use("toolu_spawn", "Agent", {})], usage=parent.without_output()),
+            assistant_line([], parent_tool_use_id="toolu_spawn", model=CHILD_MODEL, message_id="msg_s1",
+                           usage=child.without_output()),
+            result_line(turn_usage=parent, model_usage={
+                PARENT_MODEL: usage_table_entry(parent, 0.1), CHILD_MODEL: usage_table_entry(child, 0.05),
+            }),
+        ]
+
+        metrics: RunMetrics = parse_transcript(lines, timed_out=False)
+
+        shares: dict[str, TokenCounts | None] = {spend.model: spend.main_conversation_tokens for spend in metrics.spend_by_model}
+        self.assertEqual(shares, {PARENT_MODEL: parent, CHILD_MODEL: NO_TOKENS})
+
+    def test_a_usage_table_without_cache_writes_by_lifetime_has_no_token_counts(self) -> None:
+        metrics: RunMetrics = parse_transcript([result_line()], timed_out=False)
+
+        self.assertEqual([spend.tokens for spend in metrics.spend_by_model], [None, None])
 
 
 class StreamStepTest(unittest.TestCase):

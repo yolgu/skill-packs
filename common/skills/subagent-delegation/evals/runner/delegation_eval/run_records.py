@@ -13,7 +13,7 @@ from pathlib import Path
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseKind, DelegationExpectation
-from delegation_eval.transcript import EndState, ModelSpend, RunMetrics
+from delegation_eval.transcript import EndState, ModelSpend, RunMetrics, TokenCounts
 
 
 class RunOutcome(StrEnum):
@@ -191,14 +191,27 @@ class RunStore:
 
 
 def _model_spend(payload: dict[str, object]) -> ModelSpend:
+    # Records stored before token counts were kept by billed kind hold flat totals that cannot
+    # be priced, so they read as having no token counts.
     return ModelSpend(
         model=str(payload["model"]),
+        tokens=_optional_token_counts(payload.get("tokens")),
+        main_conversation_tokens=_optional_token_counts(payload.get("main_conversation_tokens")),
+        cost_usd=_optional_number(payload["cost_usd"]) or 0.0,
+        cost_basis=_optional_text(payload["cost_basis"]),
+    )
+
+
+def _optional_token_counts(value: object) -> TokenCounts | None:
+    if value is None:
+        return None
+    payload: dict[str, object] = _mapping(value)
+    return TokenCounts(
         input_tokens=_integer(payload["input_tokens"]),
         output_tokens=_integer(payload["output_tokens"]),
         cache_read_tokens=_integer(payload["cache_read_tokens"]),
-        cache_creation_tokens=_integer(payload["cache_creation_tokens"]),
-        cost_usd=_optional_number(payload["cost_usd"]) or 0.0,
-        cost_basis=_optional_text(payload["cost_basis"]),
+        cache_write_5m_tokens=_integer(payload["cache_write_5m_tokens"]),
+        cache_write_1h_tokens=_integer(payload["cache_write_1h_tokens"]),
     )
 
 

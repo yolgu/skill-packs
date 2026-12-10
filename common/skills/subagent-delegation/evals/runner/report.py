@@ -15,6 +15,7 @@ from pathlib import Path
 
 from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseKind, DelegationExpectation
+from delegation_eval.cost_split import UnsplitCause
 from delegation_eval.run_records import RunRecord, RunStore, SuiteIdentity
 from delegation_eval.statistics import (
     CaseArmSummary,
@@ -197,19 +198,30 @@ def _coexistence_section(pairs: Sequence[CasePair]) -> str:
     return "\n".join(lines)
 
 
+UNSPLIT_CAUSE_TITLES: dict[UnsplitCause, str] = {
+    UnsplitCause.SUBAGENT_MODEL_NOT_OBSERVED: "서브에이전트가 돈 모델이 실행 기록에 없음",
+    UnsplitCause.TOKENS_NOT_RECORDED: "종류별 토큰 수를 남기기 전에 저장된 기록",
+    UnsplitCause.MAIN_CONVERSATION_TOKENS_UNKNOWN: "실행 기록으로 부모 몫의 토큰을 다 셀 수 없음",
+    UnsplitCause.NO_LIST_PRICE: "가격표에 없는 모델",
+    UnsplitCause.COST_NOT_REPRODUCED: "가격표로 다시 계산한 비용이 보고된 비용과 다름",
+}
+
+
 def _headroom_section(headroom: Headroom, delegated_pairs: Sequence[CasePair]) -> str:
     verdicts: dict[bool | None, str] = {
         True: "절감 여지 있음",
         False: "절감 여지 없음",
-        None: "판단할 수 없음 (부모와 같은 모델로 돈 서브에이전트의 비용을 나누지 못함)",
+        None: "판단할 수 없음 (위임하면 안 되는 과제의 실행이 없거나, 서브에이전트가 쓴 비용을 나누지 못한 실행이 있음)",
     }
     lines: list[str] = [
         "## 기준선의 절감 여지",
         "",
         f"- 위임하면 안 되는 과제의 실행 가운데 서브에이전트를 띄운 비율: {_percent(headroom.spawn_share)} ({headroom.direct_runs_with_spawn}/{headroom.direct_runs})",
         f"- 기준선 비용 가운데 서브에이전트가 쓴 것으로 확인된 비중: {_percent(headroom.known_subagent_cost_share)} (나누지 못한 실행 {headroom.runs_with_unsplit_cost}건)",
-        f"- 판정: {verdicts[headroom.has_room_to_save]}",
     ]
+    for cause, count in headroom.unsplit_runs_by_cause.items():
+        lines.append(f"  - {UNSPLIT_CAUSE_TITLES[cause]}: {count}건")
+    lines.append(f"- 판정: {verdicts[headroom.has_room_to_save]}")
     if headroom.has_room_to_save is not True and delegated_pairs:
         lines.append("- 위임이 일어난 과제만 모은 비교 (절감 여지가 없을 때 보는 값):")
         for title, change in (
