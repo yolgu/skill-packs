@@ -67,6 +67,12 @@ class ShareLinkTests(unittest.TestCase):
         with self.assertRaises(NotFound):
             share_links.resolve_share_link(self.app, link.token)
 
+    def test_link_works_again_when_document_moves_back(self) -> None:
+        link: ShareLink = share_links.create_share_link(self.app, NORTH_EDITOR, NORTH, NORTH_ROADMAP, DAY)
+        admin.move_document(self.app, OPERATOR, NORTH_ROADMAP, SOUTH)
+        admin.move_document(self.app, OPERATOR, NORTH_ROADMAP, NORTH)
+        self.assertEqual(share_links.resolve_share_link(self.app, link.token).id, NORTH_ROADMAP)
+
     def test_deleting_the_document_removes_its_links(self) -> None:
         link: ShareLink = share_links.create_share_link(self.app, NORTH_EDITOR, NORTH, NORTH_ROADMAP, DAY)
         documents.delete_document(self.app, NORTH_OWNER, NORTH, NORTH_ROADMAP)
