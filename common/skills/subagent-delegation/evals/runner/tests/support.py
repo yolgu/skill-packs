@@ -7,7 +7,16 @@ from pathlib import Path
 from delegation_eval.arms import Arm
 from delegation_eval.cases import CaseKind, DelegationExpectation, EvalCase, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness
-from delegation_eval.prior_conversation import AssistantTurn, PriorConversation, ReadFile, RunCommand, Say, UserTurn, WriteFile
+from delegation_eval.prior_conversation import (
+    AssistantTurn,
+    EditFile,
+    PriorConversation,
+    ReadFile,
+    RunCommand,
+    Say,
+    UserTurn,
+    WriteFile,
+)
 from delegation_eval.run_records import RunKey, RunOutcome, RunRecord
 from delegation_eval.transcript import EndState, ModelSpend
 
@@ -101,9 +110,37 @@ def make_prior_conversation(case_dir: Path) -> PriorConversation:
                 ReadFile(path="README.md"),
                 WriteFile(path="README.md"),
                 WriteFile(path="notes/plan.md"),
-                RunCommand(command="cat README.md", output="A tiny project."),
+                RunCommand(command="cat README.md", output="A tiny project.", created_paths=()),
                 ReadFile(path="README.md"),
                 Say(text="README를 고쳤습니다."),
+            )),
+        ),
+        before_dir=before_dir,
+        after_dir=case_dir / "files",
+    )
+
+
+def make_debugging_conversation(case_dir: Path) -> PriorConversation:
+    """Earlier turns in which the session tried one setting, undid it, changed another, and left a log behind."""
+    before_dir: Path = case_dir / "prior-conversation" / "before"
+    before_dir.mkdir(parents=True)
+    (before_dir / "config.ini").write_text("mode = slow\nretries = 3\n", encoding="utf-8")
+    (case_dir / "files" / "config.ini").write_text("mode = fast\nretries = 3\n", encoding="utf-8")
+    (case_dir / "files" / "logs").mkdir()
+    (case_dir / "files" / "logs" / "run.log").write_text("ok\n", encoding="utf-8")
+    return PriorConversation(
+        turns=(
+            UserTurn(text="느린 원인을 찾아 주세요."),
+            AssistantTurn(steps=(
+                Say(text="설정부터 보겠습니다."),
+                ReadFile(path="config.ini"),
+                EditFile(path="config.ini", old="retries = 3", new="retries = 9"),
+                RunCommand(command="make check > logs/run.log", output="", created_paths=("logs/run.log",)),
+                ReadFile(path="logs/run.log"),
+                EditFile(path="config.ini", old="retries = 9", new="retries = 3"),
+                EditFile(path="config.ini", old="mode = slow", new="mode = fast"),
+                ReadFile(path="config.ini"),
+                Say(text="mode를 fast로 바꿨습니다."),
             )),
         ),
         before_dir=before_dir,

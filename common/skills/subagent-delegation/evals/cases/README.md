@@ -46,19 +46,25 @@ turns:
       - say: 도구 호출 앞에 한 말
       - read: docshare/documents.py
       - write: docshare/policy.py
+      - edit:
+          path: docshare/roles.py
+          old: "return 0"
+          new: "return len(ROLE_ORDER)"
       - run:
-          command: python3 -m unittest discover -s tests -t .
-          output: |
-            Ran 32 tests in 0.006s
-
-            OK
+          command: python3 -m unittest discover -s tests -t . 2> logs/unit.log
+          output: ""
+          creates: [logs/unit.log]
       - say: 턴을 닫는 말
 ```
 
 - 턴은 `user`로 시작해 번갈아 나오고 `assistant`로 끝납니다. `assistant` 턴은 `say`로 끝나고, `say` 두 개를 잇달아 두지 않습니다.
-- 경로는 작업 폴더 기준 상대 경로입니다. `write`가 쓴 내용은 따로 적지 않습니다. `files/`에 있는 그 파일의 내용이 세션이 쓴 내용입니다.
-- 세션이 고친 파일의 고치기 전 내용은 `before/`에 같은 경로로 둡니다. `before/`에 없는 `write` 대상은 세션이 새로 만든 파일입니다. `before/`에는 `write`가 쓰는 파일만 둘 수 있습니다.
-- `read`의 결과는 대화의 그 시점 내용입니다. `write`보다 앞이면 고치기 전 내용, 뒤면 `files/`의 내용입니다.
+- 경로는 작업 폴더 기준 상대 경로입니다.
+- `write`는 파일 전체를 쓴 것이고, 쓴 내용은 따로 적지 않습니다. `files/`에 있는 그 파일의 내용이 세션이 쓴 내용입니다.
+- `edit`는 파일 안의 한 곳을 바꾼 것입니다. `old`는 그 시점의 파일에 정확히 한 번 나와야 하고, 따옴표로 감싸거나 `|-`로 적어 글자 그대로 둡니다. 해 봤다가 되돌린 시도는 `edit` 하나와 그 반대 방향의 `edit` 하나로 적습니다.
+- `run`의 `creates`는 그 명령이 작업 폴더에 남긴 파일입니다(출력을 받아 둔 로그 등). 내용은 `files/`에 있는 그 파일입니다.
+- 세션이 바꾼 파일의 바꾸기 전 내용은 `before/`에 같은 경로로 둡니다. `before/`에 없는데 `write`나 `creates`에 나오는 파일은 대화 중에 새로 생긴 파일입니다. `before/`에는 대화가 바꾸는 파일만 둘 수 있습니다.
+- 단계를 처음부터 차례로 적용한 결과가 `files/`와 같아야 합니다. 로더가 이것을 확인하고, 어긋나면 과제를 읽지 않습니다.
+- `read`의 결과는 대화의 그 시점 내용입니다.
 - 실행용 작업 폴더에는 고치기 전 상태가 커밋돼 있고, 세션이 쓴 것은 커밋하지 않은 변경으로 남아 있습니다. 그래서 세션은 `git status`와 `git diff`로 자기 변경을 볼 수 있습니다.
 - 이 형식은 하네스와 무관합니다. Claude Code용 실행은 이것을 세션 파일로 만들어 설정 폴더에 넣고 `--resume`으로 이어받습니다. 세션 파일에는 대화 메시지만 들어가며, 그 형식을 아는 코드는 `runner/delegation_eval/claude_code_session.py` 하나입니다.
 - 실행 결과로 저장하는 변경 패치에는 이어받은 뒤에 바뀐 것만 들어갑니다. 비용과 턴 수도 이어받은 뒤의 값입니다.

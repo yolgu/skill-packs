@@ -13,7 +13,14 @@ from delegation_eval.workspace import (
     remove_run_workspace,
 )
 from delegation_eval.prior_conversation import PriorConversation
-from tests.support import EVALUATED_SKILL_NAME, make_case, make_config_source, make_prior_conversation, make_skill_package
+from tests.support import (
+    EVALUATED_SKILL_NAME,
+    make_case,
+    make_config_source,
+    make_debugging_conversation,
+    make_prior_conversation,
+    make_skill_package,
+)
 
 
 class WorkspaceTest(unittest.TestCase):
@@ -115,6 +122,18 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual((workspace.tree_dir / "README.md").read_text(encoding="utf-8"), "A tiny project.\n")
         self.assertEqual((workspace.tree_dir / "notes" / "plan.md").read_text(encoding="utf-8"), "Plan.\n")
         self.assertEqual(read_tree_status(workspace.tree_dir).splitlines(), [" M README.md", "?? notes/"])
+
+    def test_edited_files_and_files_a_command_created_are_uncommitted_work_too(self) -> None:
+        case_dir: Path = make_case(self.root / "cases", "debug", "noop").directory
+        workspace: RunWorkspace = create_run_workspace(
+            root=self.root / "work" / "debugged", files_dir=case_dir / "files", fixture_skills=(), snapshot=self.snapshot,
+            skill_package_dir=None, prior_conversation=make_debugging_conversation(case_dir),
+        )
+
+        self.assertEqual(self.committed(workspace, "config.ini").stdout, "mode = slow\nretries = 3\n")
+        self.assertNotEqual(self.committed(workspace, "logs/run.log").returncode, 0)
+        self.assertEqual((workspace.tree_dir / "config.ini").read_text(encoding="utf-8"), "mode = fast\nretries = 3\n")
+        self.assertEqual(read_tree_status(workspace.tree_dir).splitlines(), [" M config.ini", "?? logs/"])
 
     def test_changes_leave_out_what_the_prior_conversation_wrote(self) -> None:
         workspace: RunWorkspace = self.create_after_a_conversation()

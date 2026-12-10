@@ -17,8 +17,10 @@ from delegation_eval.cases import (
 from delegation_eval.prior_conversation import (
     AssistantStep,
     AssistantTurn,
+    EditFile,
     FileTimeline,
     PriorConversation,
+    PriorConversationError,
     ReadFile,
     RunCommand,
     Say,
@@ -37,7 +39,9 @@ PRIOR_CONVERSATION_DIR: str = "prior-conversation"
 CONVERSATION_FILE: str = "conversation.yaml"
 BEFORE_DIR: str = "before"
 CONVERSATION_KEYS: frozenset[str] = frozenset({"turns"})
-RUN_STEP_KEYS: frozenset[str] = frozenset({"command", "output"})
+RUN_STEP_REQUIRED_KEYS: frozenset[str] = frozenset({"command", "output"})
+RUN_STEP_KEYS: frozenset[str] = RUN_STEP_REQUIRED_KEYS | {"creates"}
+EDIT_STEP_KEYS: frozenset[str] = frozenset({"path", "old", "new"})
 
 
 class CaseFormatError(Exception):
@@ -195,19 +199,51 @@ def _steps(raw_steps: object, source: Path) -> tuple[AssistantStep, ...]:
 
 def _step(raw_step: object, source: Path) -> AssistantStep:
     kind, body = _single_entry(raw_step, "a step", source)
-    if kind == "run":
-        if not isinstance(body, dict) or set(body) != RUN_STEP_KEYS:
-            raise CaseFormatError(f"a 'run' step needs exactly {sorted(RUN_STEP_KEYS)}: {source}")
-        return RunCommand(command=str(body["command"]).strip(), output=str(body["output"]).rstrip("\n"))
+    match kind:
+        case "say":
+            return Say(text=_step_text(body, kind, source).strip())
+        case "read":
+            return ReadFile(path=_tree_path(_step_text(body, kind, source), source))
+        case "write":
+            return WriteFile(path=_tree_path(_step_text(body, kind, source), source))
+        case "edit":
+            return _edit_step(body, source)
+        case "run":
+            return _run_step(body, source)
+        case _:
+            raise CaseFormatError(f"a step is 'say', 'read', 'write', 'edit' or 'run', not '{kind}': {source}")
+
+
+def _step_text(body: object, kind: str, source: Path) -> str:
     if not isinstance(body, str) or not body.strip():
         raise CaseFormatError(f"a '{kind}' step must be text: {source}")
-    if kind == "say":
-        return Say(text=body.strip())
-    if kind == "read":
-        return ReadFile(path=_tree_path(body, source))
-    if kind == "write":
-        return WriteFile(path=_tree_path(body, source))
-    raise CaseFormatError(f"a step is 'say', 'read', 'write' or 'run', not '{kind}': {source}")
+    return body
+
+
+def _edit_step(body: object, source: Path) -> EditFile:
+    """`old` and `new` are taken exactly as written, because an edit matches text character for character."""
+    if not isinstance(body, dict) or set(body) != EDIT_STEP_KEYS:
+        raise CaseFormatError(f"an 'edit' step needs exactly {sorted(EDIT_STEP_KEYS)}: {source}")
+    old: object = body["old"]
+    new: object = body["new"]
+    if not isinstance(old, str) or not old or not isinstance(new, str) or old == new:
+        raise CaseFormatError(f"an 'edit' step replaces text 'old' with a different text 'new': {source}")
+    return EditFile(path=_tree_path(_step_text(body["path"], "edit path", source), source), old=old, new=new)
+
+
+def _run_step(body: object, source: Path) -> RunCommand:
+    if not isinstance(body, dict) or not RUN_STEP_REQUIRED_KEYS <= set(body) <= RUN_STEP_KEYS:
+        raise CaseFormatError(
+            f"a 'run' step needs {sorted(RUN_STEP_REQUIRED_KEYS)} and may list the files it 'creates': {source}"
+        )
+    created: object = body.get("creates", [])
+    if not isinstance(created, list) or not all(isinstance(path, str) for path in created):
+        raise CaseFormatError(f"'creates' must be a list of paths: {source}")
+    return RunCommand(
+        command=_step_text(body["command"], "run command", source).strip(),
+        output=str(body["output"] or "").rstrip("\n"),
+        created_paths=tuple(_tree_path(path, source) for path in created),
+    )
 
 
 def _single_entry(raw_entry: object, what: str, source: Path) -> tuple[str, object]:
@@ -225,25 +261,27 @@ def _tree_path(raw_path: str, source: Path) -> str:
 
 
 def _require_files_match(conversation: PriorConversation, source: Path) -> None:
-    """Every file a step touches must exist at that point, and every earlier version must belong to a write."""
+    """Applying the steps to the earlier files must work step by step and end at the case's tree."""
     timeline: FileTimeline = FileTimeline(conversation)
-    for turn in conversation.turns:
-        if not isinstance(turn, AssistantTurn):
-            continue
-        for step in turn.steps:
-            if isinstance(step, ReadFile):
-                current_file: Path | None = timeline.current_file(step.path)
-                if current_file is None or not current_file.is_file():
-                    raise CaseFormatError(f"'{step.path}' is read before it exists: {source}")
-            elif isinstance(step, WriteFile):
-                if not conversation.file_after(step.path).is_file():
-                    raise CaseFormatError(f"'{step.path}' is written but is not in the case files: {source}")
-                timeline.record_write(step.path)
+    try:
+        for step in conversation.steps:
+            match step:
+                case ReadFile():
+                    timeline.text_read(step)
+                case WriteFile():
+                    timeline.apply_write(step)
+                case EditFile():
+                    timeline.apply_edit(step)
+                case RunCommand():
+                    timeline.apply_command(step)
+        timeline.require_final_tree()
+    except PriorConversationError as error:
+        raise CaseFormatError(f"{error}: {source}") from error
     if conversation.before_dir.is_dir():
         for before_file in sorted(path for path in conversation.before_dir.rglob("*") if path.is_file()):
             relative_path: str = before_file.relative_to(conversation.before_dir).as_posix()
-            if relative_path not in conversation.written_paths:
-                raise CaseFormatError(f"'{relative_path}' has an earlier version but no step writes it: {source}")
+            if relative_path not in conversation.changed_paths:
+                raise CaseFormatError(f"'{relative_path}' has an earlier version but no step changes it: {source}")
 
 
 def _text(settings: dict[str, object], key: str, case_dir: Path) -> str:

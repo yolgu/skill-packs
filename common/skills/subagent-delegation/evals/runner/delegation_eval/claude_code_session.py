@@ -15,8 +15,10 @@ from pathlib import Path
 from delegation_eval.prior_conversation import (
     AssistantStep,
     AssistantTurn,
+    EditFile,
     FileTimeline,
     PriorConversation,
+    PriorConversationError,
     ReadFile,
     RunCommand,
     Say,
@@ -29,10 +31,6 @@ PROJECTS_DIR_NAME: str = "projects"
 NO_USAGE: dict[str, int] = {
     "input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
 }
-
-
-class PriorConversationError(Exception):
-    """The conversation cannot be written out as described."""
 
 
 def install_prior_conversation(
@@ -81,19 +79,21 @@ def _tool_exchange(step: AssistantStep, timeline: FileTimeline, tree_dir: Path) 
     """The tool name, its input, and the result text, in the wording the CLI's own tools use."""
     match step:
         case ReadFile(path=path):
-            current_file: Path | None = timeline.current_file(path)
-            if current_file is None:
-                raise PriorConversationError(f"'{path}' is read before it exists")
-            return "Read", {"file_path": str(tree_dir / path)}, _numbered_lines(current_file.read_text(encoding="utf-8"))
+            return "Read", {"file_path": str(tree_dir / path)}, _numbered_lines(timeline.text_read(step))
         case WriteFile(path=path):
-            existed: bool = timeline.current_file(path) is not None
-            content: str = timeline.record_write(path).read_text(encoding="utf-8")
+            existed: bool = timeline.current_text(path) is not None
+            content: str = timeline.apply_write(step)
             outcome: str = (
                 f"The file {tree_dir / path} has been updated successfully." if existed
                 else f"File created successfully at: {tree_dir / path}"
             )
             return "Write", {"file_path": str(tree_dir / path), "content": content}, outcome
+        case EditFile(path=path, old=old, new=new):
+            timeline.apply_edit(step)
+            edit_input: dict[str, object] = {"file_path": str(tree_dir / path), "old_string": old, "new_string": new}
+            return "Edit", edit_input, f"The file {tree_dir / path} has been updated successfully."
         case RunCommand(command=command, output=output):
+            timeline.apply_command(step)
             return "Bash", {"command": command}, output
         case _:
             raise PriorConversationError(f"not a tool step: {step}")

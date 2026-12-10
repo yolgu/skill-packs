@@ -95,15 +95,15 @@ def _place_fixture_skill(fixture_skill: FixtureSkill, tree_dir: Path) -> None:
 
 
 def _commit_state_before(prior_conversation: PriorConversation, tree_dir: Path) -> None:
-    """Commit the tree as it was before the conversation, then put back what the conversation wrote."""
-    for path in prior_conversation.written_paths:
+    """Commit the tree as it was before the conversation, then put back what the conversation changed."""
+    for path in prior_conversation.changed_paths:
         file_before: Path | None = prior_conversation.file_before(path)
         if file_before is None:
             (tree_dir / path).unlink()
         else:
             shutil.copyfile(file_before, tree_dir / path)
     _commit_initial_state(tree_dir)
-    for path in prior_conversation.written_paths:
+    for path in prior_conversation.changed_paths:
         shutil.copyfile(prior_conversation.file_after(path), tree_dir / path)
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from delegation_eval.claude_code_session import install_prior_conversation
 from delegation_eval.prior_conversation import PriorConversation
 from delegation_eval.workspace import RunWorkspace
-from tests.support import SESSION_MODEL, make_case, make_prior_conversation
+from tests.support import SESSION_MODEL, make_case, make_debugging_conversation, make_prior_conversation
 
 RESUMED_AT: datetime = datetime(2026, 12, 9, 6, 0, 0, tzinfo=timezone.utc)
 HARNESS_VERSION: str = "2.1.335"
@@ -113,6 +113,45 @@ class InstalledPriorConversationTest(unittest.TestCase):
 
         self.assertEqual(timestamps, sorted(timestamps))
         self.assertEqual(timestamps[-1], "2026-12-09T05:59:59.000Z")
+
+
+class InstalledDebuggingConversationTest(unittest.TestCase):
+    """The conversation in `make_debugging_conversation`: an edit that is undone, a log a command left, an edit that stays."""
+
+    def setUp(self) -> None:
+        self._scratch: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
+        self.addCleanup(self._scratch.cleanup)
+        root: Path = Path(self._scratch.name).resolve()
+        conversation: PriorConversation = make_debugging_conversation(make_case(root / "cases", "debug", "noop").directory)
+        self.workspace: RunWorkspace = RunWorkspace(
+            root=root / "run", tree_dir=root / "run" / "tree", config_dir=root / "run" / "config",
+            temp_dir=root / "run" / "tmp", start_tree_id="",
+        )
+        install_prior_conversation(conversation, self.workspace, model=SESSION_MODEL, harness_version=HARNESS_VERSION, now=RESUMED_AT)
+        session_file: Path = next(self.workspace.config_dir.glob("projects/*/*.jsonl"))
+        records: list[dict] = [json.loads(line) for line in session_file.read_text(encoding="utf-8").splitlines()]
+        blocks: list[dict] = [
+            block for record in records if isinstance(record["message"]["content"], list) for block in record["message"]["content"]
+        ]
+        self.calls: list[dict] = [block for block in blocks if block["type"] == "tool_use"]
+        self.results: list[str] = [block["content"] for block in blocks if block["type"] == "tool_result"]
+
+    def test_an_edit_names_the_text_it_replaced(self) -> None:
+        config_path: str = str(self.workspace.tree_dir / "config.ini")
+
+        self.assertEqual([call["name"] for call in self.calls], ["Read", "Edit", "Bash", "Read", "Edit", "Edit", "Read"])
+        self.assertEqual(
+            self.calls[1]["input"], {"file_path": config_path, "old_string": "retries = 3", "new_string": "retries = 9"}
+        )
+        self.assertEqual(self.results[1], f"The file {config_path} has been updated successfully.")
+
+    def test_reads_follow_the_file_through_edits_that_were_undone(self) -> None:
+        self.assertEqual(self.results[0], "1\tmode = slow\n2\tretries = 3\n3\t")
+        self.assertEqual(self.results[6], "1\tmode = fast\n2\tretries = 3\n3\t")
+
+    def test_a_file_a_command_created_can_be_read_afterwards(self) -> None:
+        self.assertEqual(self.calls[2]["input"], {"command": "make check > logs/run.log"})
+        self.assertEqual(self.results[3], "1\tok\n2\t")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,44 @@ CONVERSATION_YAML: str = """turns:
 """
 
 
+DEBUGGING_YAML: str = """turns:
+  - user: 느린 원인을 찾아 주세요.
+  - assistant:
+      - say: 설정부터 보겠습니다.
+      - read: config.ini
+      - edit:
+          path: config.ini
+          old: "retries = 3"
+          new: "retries = 9"
+      - run:
+          command: make check > logs/run.log
+          output: ""
+          creates: [logs/run.log]
+      - read: logs/run.log
+      - edit:
+          path: config.ini
+          old: "retries = 9"
+          new: "retries = 3"
+      - edit:
+          path: config.ini
+          old: "mode = slow"
+          new: "mode = fast"
+      - say: mode를 fast로 바꿨습니다.
+"""
+
+
+def write_case_with_debugging(root: Path, name: str, conversation_yaml: str = DEBUGGING_YAML) -> Path:
+    """A case whose earlier turns tried one setting, undid it, changed another, and left a log behind."""
+    case_dir: Path = write_case(root, name)
+    (case_dir / "files" / "config.ini").write_text("mode = fast\nretries = 3\n", encoding="utf-8")
+    (case_dir / "files" / "logs").mkdir()
+    (case_dir / "files" / "logs" / "run.log").write_text("ok\n", encoding="utf-8")
+    (case_dir / "prior-conversation" / "before").mkdir(parents=True)
+    (case_dir / "prior-conversation" / "before" / "config.ini").write_text("mode = slow\nretries = 3\n", encoding="utf-8")
+    (case_dir / "prior-conversation" / "conversation.yaml").write_text(conversation_yaml, encoding="utf-8")
+    return case_dir
+
+
 def write_case_with_conversation(root: Path, name: str, conversation_yaml: str = CONVERSATION_YAML) -> Path:
     """A case whose earlier turns rewrote README.md (an earlier version is kept) and created notes/plan.md."""
     case_dir: Path = write_case(root, name)
@@ -132,12 +170,12 @@ class CaseLoaderTest(unittest.TestCase):
                     ReadFile(path="README.md"),
                     WriteFile(path="README.md"),
                     WriteFile(path="notes/plan.md"),
-                    RunCommand(command="cat README.md", output="A tiny project."),
+                    RunCommand(command="cat README.md", output="A tiny project.", created_paths=()),
                     Say(text="README를 고쳤습니다."),
                 )),
             ),
         )
-        self.assertEqual(conversation.written_paths, ("README.md", "notes/plan.md"))
+        self.assertEqual(conversation.changed_paths, ("README.md", "notes/plan.md"))
         self.assertEqual(conversation.file_before("README.md"), case_dir / "prior-conversation" / "before" / "README.md")
         self.assertIsNone(conversation.file_before("notes/plan.md"))
         self.assertEqual(conversation.file_after("notes/plan.md"), case_dir / "files" / "notes" / "plan.md")
@@ -169,6 +207,40 @@ class CaseLoaderTest(unittest.TestCase):
             with self.subTest(reason=reason):
                 with self.assertRaises(CaseFormatError):
                     load_case(case_dir)
+
+    def test_reads_edits_and_the_files_a_command_created(self) -> None:
+        from delegation_eval.case_loader import load_case
+        from delegation_eval.prior_conversation import AssistantTurn, EditFile, PriorConversation, RunCommand
+
+        conversation: PriorConversation | None = load_case(write_case_with_debugging(self.root, "debugged")).prior_conversation
+
+        assert conversation is not None
+        turn: object = conversation.turns[1]
+        assert isinstance(turn, AssistantTurn)
+        self.assertEqual(turn.steps[2], EditFile(path="config.ini", old="retries = 3", new="retries = 9"))
+        self.assertEqual(turn.steps[3], RunCommand(command="make check > logs/run.log", output="", created_paths=("logs/run.log",)))
+        self.assertEqual(conversation.changed_paths, ("config.ini", "logs/run.log"))
+        self.assertIsNone(conversation.file_before("logs/run.log"))
+
+    def test_rejects_edits_that_do_not_lead_to_the_case_files(self) -> None:
+        from delegation_eval.case_loader import CaseFormatError, load_case
+
+        undo: str = '      - edit:\n          path: config.ini\n          old: "retries = 9"\n          new: "retries = 3"\n'
+        broken_yaml: dict[str, str] = {
+            "an attempt that is never undone": DEBUGGING_YAML.replace(undo, ""),
+            "text to replace is not in the file": DEBUGGING_YAML.replace('old: "mode = slow"', 'old: "mode = slowest"'),
+            "text to replace occurs twice": DEBUGGING_YAML.replace('old: "mode = slow"', 'old: " = "'),
+            "edit changes nothing": DEBUGGING_YAML.replace('new: "mode = fast"', 'new: "mode = slow"'),
+            "edit without its new text": DEBUGGING_YAML.replace('          new: "mode = fast"\n', ""),
+            "edit of a file that does not exist yet": DEBUGGING_YAML.replace("path: config.ini\n          old: \"mode = slow\"", "path: missing.ini\n          old: \"mode = slow\""),
+            "command creates a file the case does not have": DEBUGGING_YAML.replace("creates: [logs/run.log]", "creates: [logs/other.log]"),
+            "created files are not a list": DEBUGGING_YAML.replace("creates: [logs/run.log]", "creates: logs/run.log"),
+        }
+
+        for index, (reason, conversation_yaml) in enumerate(broken_yaml.items()):
+            with self.subTest(reason=reason):
+                with self.assertRaises(CaseFormatError):
+                    load_case(write_case_with_debugging(self.root, f"broken-debug-{index}", conversation_yaml))
 
     def test_merges_several_folders_and_refuses_a_repeated_case_name(self) -> None:
         from delegation_eval.case_loader import CaseFormatError, discover_cases
