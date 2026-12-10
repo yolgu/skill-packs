@@ -6,17 +6,6 @@
   ],
   "subagent_runs": [
     {
-      "tool_use_id": "toolu_01",
-      "subagent_type": "general-purpose",
-      "description": "Perspectives from project docs",
-      "requested_model": null,
-      "observed_models": [
-        "claude-opus-5-5"
-      ],
-      "background": false,
-      "nested": false
-    },
-    {
       "tool_use_id": "toolu_02",
       "subagent_type": "general-purpose",
       "description": "Expand axis A reach criterion",
@@ -50,20 +39,9 @@
       "nested": false
     },
     {
-      "tool_use_id": "toolu_05",
+      "tool_use_id": "toolu_axes_d_e",
       "subagent_type": "general-purpose",
-      "description": "Expand axis D escalation",
-      "requested_model": null,
-      "observed_models": [
-        "claude-opus-5-5"
-      ],
-      "background": false,
-      "nested": false
-    },
-    {
-      "tool_use_id": "toolu_06",
-      "subagent_type": "general-purpose",
-      "description": "Expand axis E quiet hours",
+      "description": "Expand axes D and E",
       "requested_model": null,
       "observed_models": [
         "claude-opus-5-5"

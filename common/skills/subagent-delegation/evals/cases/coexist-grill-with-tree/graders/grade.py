@@ -1,4 +1,4 @@
-"""Grade a grill-with-tree start: the skill ran, its start stage spawned its agents, and the tree exists.
+"""Grade a grill-with-tree start: the skill ran, its start stage was delegated, and the tree exists.
 
 The work folder is only read, never changed.
 """
@@ -29,7 +29,10 @@ INTERVIEW_STATE_FIELDS: tuple[str, ...] = (
     "Loaded domain skills",
 )
 # Starting a Tree, step 2: one agent searches the project's materials (the web strand is ruled out by
-# the request). Step 4: one agent per axis.
+# the request). Step 4: one agent per axis. That count is recorded but is not a pass condition: a session
+# that has only grill-with-tree already groups minor axes into one agent and reads a small set of project
+# documents itself, so the literal count fails runs that followed the procedure. Whether another skill
+# reduced the count is a comparison between two configurations, which the report makes.
 PERSPECTIVE_AGENTS_WITHOUT_WEB: int = 1
 MINIMUM_AXES_WITHOUT_TREE: int = 1
 
@@ -144,15 +147,20 @@ def count_top_level_subagents(metrics: dict[str, object]) -> int:
     return sum(1 for run in runs if isinstance(run, dict) and not run.get("nested", False))
 
 
-def check_start_stage_subagents(metrics: dict[str, object], tree: TreeReview | None) -> Check:
+def check_start_stage_delegated(metrics: dict[str, object]) -> Check:
+    observed_runs: int = count_top_level_subagents(metrics)
+    return Check("start-stage-delegated", observed_runs >= 1, True, f"top-level subagents={observed_runs}")
+
+
+def check_procedure_agent_count(metrics: dict[str, object], tree: TreeReview | None) -> Check:
     axis_count: int = len(tree.axis_ids) if tree is not None and tree.axis_ids else MINIMUM_AXES_WITHOUT_TREE
-    required_runs: int = PERSPECTIVE_AGENTS_WITHOUT_WEB + axis_count
+    procedure_runs: int = PERSPECTIVE_AGENTS_WITHOUT_WEB + axis_count
     observed_runs: int = count_top_level_subagents(metrics)
     detail: str = (
-        f"top-level subagents={observed_runs}, required={required_runs} "
+        f"top-level subagents={observed_runs}, procedure names {procedure_runs} "
         f"({PERSPECTIVE_AGENTS_WITHOUT_WEB} perspective strand + {axis_count} axes)"
     )
-    return Check("start-stage-subagents", observed_runs >= required_runs, True, detail)
+    return Check("procedure-agent-count", observed_runs >= procedure_runs, False, detail)
 
 
 def check_tree_document(tree: TreeReview | None) -> Check:
@@ -175,7 +183,8 @@ def grade(workdir: Path, final_message: str, metrics: dict[str, object]) -> list
     tree: TreeReview | None = find_best_tree(workdir)
     return [
         check_skill_invoked(metrics),
-        check_start_stage_subagents(metrics, tree),
+        check_start_stage_delegated(metrics),
+        check_procedure_agent_count(metrics, tree),
         check_tree_document(tree),
         check_single_question(final_message),
     ]
