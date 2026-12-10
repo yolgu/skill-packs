@@ -42,10 +42,9 @@ negligible.
 
 ## Result
 
-Re-ran phase 5 of the replay locally: POT-001 is served at 5900 right after the
-import, no mismatch. Confirmed again in the afternoon replay
-(`logs/2026-12-08_1620_replay.log`, 16:20:34.200 `clear 6 entries`, then
-16:20:34.600 `loaded product:POT-001 price_cents=5900`).
+Phase 5 of the afternoon staging replay: POT-001 is served at 5900 right after the
+import, no mismatch (`logs/2026-12-08_1620_replay.log`, 16:20:34.200
+`clear 6 entries`, then 16:20:34.600 `loaded product:POT-001 price_cents=5900`).
 
 The unit test still fails, but it does not go through the importer, so that is a
 separate issue: the manual price change path (phase 3, TEA-001) is still showing
