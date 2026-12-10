@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import CaseEnvironment, DelegationExpectation, EvalCase
+from delegation_eval.cases import CaseEnvironment, DelegationExpectation, EvalCase, RunLimits
 from delegation_eval.config_snapshot import ConfigSnapshot, take_config_snapshot
 from delegation_eval.run_records import RunOutcome, RunRecord, RunStore, SuiteIdentity, SuiteIdentityMismatch
 from delegation_eval.suite import EvaluatedSkillChanged, StopReason, SuiteBudget, SuitePlan, SuiteRunner
@@ -150,6 +150,14 @@ class SuiteRunTest(unittest.TestCase):
 
         self.assertEqual(stop, StopReason.FINISHED)
         self.assertEqual(len(self.store.load_records()), records_after_first_pass)
+
+    def test_a_batch_on_a_dearer_model_raises_each_runs_dollar_limit_and_nothing_else(self) -> None:
+        case_limits: RunLimits = RunLimits(max_turns=80, timeout_seconds=600, max_cost_usd=5.0)
+
+        at_twice_the_price: RunLimits = SuiteBudget(max_runs=40, max_cost_usd=140.0, run_cost_limit_scale=2.0).run_limits(case_limits)
+
+        self.assertEqual(at_twice_the_price, RunLimits(max_turns=80, timeout_seconds=600, max_cost_usd=10.0))
+        self.assertEqual(GENEROUS.run_limits(case_limits), case_limits)
 
     def test_runs_with_the_skill_record_which_content_of_it_they_had(self) -> None:
         self.runner.run(self.plan([self.case("fixes", "fix")]))

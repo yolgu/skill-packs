@@ -6,13 +6,14 @@ on its own at a budget, after repeated rate limiting, or when the harness itself
 fails, and a later invocation continues from the records already written.
 """
 
+import dataclasses
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from delegation_eval.arms import Arm
-from delegation_eval.cases import EvalCase
+from delegation_eval.cases import EvalCase, RunLimits
 from delegation_eval.claude_code import ClaudeCodeHarness, RunRequest
 from delegation_eval.config_snapshot import ConfigSnapshot
 from delegation_eval.headless_process import ProcessOutcome, run_headless
@@ -47,6 +48,12 @@ class StopReason(StrEnum):
 class SuiteBudget:
     max_runs: int
     max_cost_usd: float
+    # A case's dollar limit was set at one model's prices; a batch on a dearer model multiplies it by this.
+    run_cost_limit_scale: float = 1.0
+
+    def run_limits(self, case_limits: RunLimits) -> RunLimits:
+        """The limits one run of this batch gets: the case's own, with the dollar limit at this batch's prices."""
+        return dataclasses.replace(case_limits, max_cost_usd=case_limits.max_cost_usd * self.run_cost_limit_scale)
 
 
 @dataclass(frozen=True)
@@ -79,14 +86,18 @@ class SuiteRunner:
             stop_reason: StopReason | None = _budget_stop(records, plan.budget)
             if stop_reason is not None:
                 return stop_reason
-            record: RunRecord = self._run_one(case, key, _evaluated_skill_ids(records))
+            record: RunRecord = self._run_one(
+                case, key, plan.budget.run_limits(case.limits), _evaluated_skill_ids(records)
+            )
             self.store.append(record)
             records.append(record)
             if record.outcome is RunOutcome.HARNESS_ERROR:
                 return StopReason.HARNESS_ERROR
         return StopReason.FINISHED
 
-    def _run_one(self, case: EvalCase, key: RunKey, skill_ids_in_batch: frozenset[str]) -> RunRecord:
+    def _run_one(
+        self, case: EvalCase, key: RunKey, limits: RunLimits, skill_ids_in_batch: frozenset[str]
+    ) -> RunRecord:
         run_id: str = key.run_id
         workspace: RunWorkspace = create_run_workspace(
             root=self.store.work_root / run_id,
@@ -103,7 +114,7 @@ class SuiteRunner:
                 else self.harness.install_prior_conversation(case.prior_conversation, workspace)
             )
             request: RunRequest = RunRequest(
-                prompt=case.prompt, limits=case.limits, allowed_tools=case.allowed_tools, arm=key.arm,
+                prompt=case.prompt, limits=limits, allowed_tools=case.allowed_tools, arm=key.arm,
                 resume_session_id=resume_session_id,
             )
             process: ProcessOutcome = run_headless(
@@ -112,7 +123,7 @@ class SuiteRunner:
                 working_dir=workspace.tree_dir,
                 transcript_file=self.store.transcript_file(run_id),
                 stderr_file=self.store.stderr_file(run_id),
-                timeout_seconds=case.limits.timeout_seconds,
+                timeout_seconds=limits.timeout_seconds,
             )
             metrics: RunMetrics = parse_transcript_file(self.store.transcript_file(run_id), timed_out=process.timed_out)
             self.store.write_metrics(run_id, metrics)
