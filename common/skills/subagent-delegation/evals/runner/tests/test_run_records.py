@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import tempfile
 import unittest
@@ -5,7 +6,7 @@ from pathlib import Path
 
 from delegation_eval.arms import Arm
 from delegation_eval.cost_split import UnsplitCause
-from delegation_eval.run_records import RunRecord, RunStore
+from delegation_eval.run_records import RunKey, RunOutcome, RunRecord, RunStore
 from delegation_eval.statistics import subagent_cost_usd
 from delegation_eval.transcript import TokenCounts
 from tests.support import SESSION_MODEL, make_record, make_spend, make_tokens
@@ -53,6 +54,66 @@ class RunRecordStorageTest(unittest.TestCase):
         self.store.append(record)
 
         self.assertEqual(self.store.load_records(), [record])
+
+
+class SetAsideRunTest(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.store: RunStore = RunStore(Path(scratch.name))
+        self.superseded: RunStore = self.store.superseded("20261210T000000Z-turn-limit-too-low")
+        self.cut_short: RunRecord = make_record("review", Arm.NO_SKILL, outcome=RunOutcome.LIMIT_REACHED)
+        self.kept: RunRecord = make_record("review", Arm.NEW_SKILL)
+
+    def test_the_run_leaves_the_batch_and_the_other_runs_stay(self) -> None:
+        self.store.append(self.cut_short)
+        self.store.append(self.kept)
+
+        moved: list[RunRecord] = self.store.set_aside(self.cut_short.key, self.superseded)
+
+        self.assertEqual(moved, [self.cut_short])
+        self.assertEqual(self.store.load_records(), [self.kept])
+        self.assertEqual(self.superseded.load_records(), [self.cut_short])
+
+    def test_every_record_of_the_run_moves_including_a_regrade(self) -> None:
+        regraded: RunRecord = dataclasses.replace(self.cut_short, regraded=True)
+        self.store.append(self.cut_short)
+        self.store.append(self.kept)
+        self.store.append(regraded)
+
+        self.store.set_aside(self.cut_short.key, self.superseded)
+
+        self.assertEqual(self.store.load_records(), [self.kept])
+        self.assertEqual(self.superseded.load_records(), [self.cut_short, regraded])
+
+    def test_the_files_the_run_left_move_with_it(self) -> None:
+        run_id: str = self.cut_short.key.run_id
+        kept_run_id: str = self.kept.key.run_id
+        self.store.append(self.cut_short)
+        self.store.append(self.kept)
+        self.store.transcript_file(run_id).write_text("{}\n", encoding="utf-8")
+        self.store.tree_changes_file(run_id).write_text("diff\n", encoding="utf-8")
+        self.store.grade_file(run_id).write_text("{}\n", encoding="utf-8")
+        self.store.transcript_file(kept_run_id).write_text("{}\n", encoding="utf-8")
+
+        self.store.set_aside(self.cut_short.key, self.superseded)
+
+        self.assertFalse(self.store.transcript_file(run_id).exists())
+        self.assertFalse(self.store.tree_changes_file(run_id).exists())
+        self.assertFalse(self.store.grade_file(run_id).exists())
+        self.assertTrue(self.superseded.transcript_file(run_id).is_file())
+        self.assertTrue(self.superseded.tree_changes_file(run_id).is_file())
+        self.assertTrue(self.superseded.grade_file(run_id).is_file())
+        self.assertTrue(self.store.transcript_file(kept_run_id).is_file())
+
+    def test_a_run_the_batch_does_not_hold_changes_nothing(self) -> None:
+        self.store.append(self.kept)
+
+        moved: list[RunRecord] = self.store.set_aside(RunKey(case="review", arm=Arm.NO_SKILL, repeat=2), self.superseded)
+
+        self.assertEqual(moved, [])
+        self.assertEqual(self.store.load_records(), [self.kept])
+        self.assertFalse(self.superseded.directory.exists())
 
 
 if __name__ == "__main__":

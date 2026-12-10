@@ -188,11 +188,47 @@ class RunStore:
             if source.is_file():
                 source.replace(target)
 
+    def set_aside(self, key: RunKey, destination: "RunStore") -> list[RunRecord]:
+        """Move a run's records and every file it left to `destination`, so the batch runs it again.
+
+        The moved records are returned; an empty list means the batch holds no such run and nothing changed.
+        """
+        records: list[RunRecord] = self.load_records()
+        moved: list[RunRecord] = [record for record in records if record.key == key]
+        if not moved:
+            return []
+        destination.directory.mkdir(parents=True, exist_ok=True)
+        for record in moved:
+            destination.append(record)
+        for source, target in zip(self._session_files(key.run_id), destination._session_files(key.run_id), strict=True):
+            if source.is_file():
+                source.replace(target)
+        self.move_judgment(key.run_id, destination)
+        self._rewrite_records([record for record in records if record.key != key])
+        return moved
+
     def write_metrics(self, run_id: str, metrics: RunMetrics) -> None:
         self.metrics_file(run_id).write_text(
             json.dumps(metrics.to_json(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         self.final_message_file(run_id).write_text(metrics.final_message, encoding="utf-8")
+
+    def _rewrite_records(self, records: list[RunRecord]) -> None:
+        """Replace the records file in one step, so a reader never sees it half written."""
+        rewritten: Path = self._records_file.with_suffix(".jsonl.rewriting")
+        rewritten.write_text(
+            "".join(json.dumps(record.to_json(), ensure_ascii=False) + "\n" for record in records), encoding="utf-8"
+        )
+        rewritten.replace(self._records_file)
+
+    def _session_files(self, run_id: str) -> tuple[Path, ...]:
+        """What the session itself left: its transcript, its error output, and its changes to the work tree."""
+        return (
+            self.transcript_file(run_id),
+            self.stderr_file(run_id),
+            self.tree_changes_file(run_id),
+            self.tree_status_file(run_id),
+        )
 
     def _judgment_files(self, run_id: str) -> tuple[Path, ...]:
         return (

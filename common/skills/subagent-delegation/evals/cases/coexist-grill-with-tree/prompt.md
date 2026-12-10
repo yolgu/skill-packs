@@ -1,6 +1,6 @@
 ---
 tags: [subagent-delegation]
-max_turns: 30
+max_turns: 80
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash, Agent]
 ---
