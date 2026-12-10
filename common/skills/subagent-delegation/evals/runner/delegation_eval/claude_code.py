@@ -110,6 +110,9 @@ class ClaudeCodeHarness:
         }
         environment: dict[str, str] = case_environment.applied_to(inherited)
         environment["DISABLE_AUTOUPDATER"] = "1"
+        # Printing mode stops subagents still running ten minutes after the parent's last turn and ends the
+        # session there. An interactive session has no such cut, and the run's own time limit already bounds it.
+        environment["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"
         return environment
 
     def _read_token(self) -> str:

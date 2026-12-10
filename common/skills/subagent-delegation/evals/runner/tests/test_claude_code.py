@@ -67,6 +67,11 @@ class ClaudeCodeHarnessTest(unittest.TestCase):
         self.assertEqual(environment["CLAUDE_CODE_OAUTH_TOKEN"], "test-token")
         self.assertEqual(environment["PATH"], os.environ["PATH"])
 
+    def test_the_session_waits_for_its_subagents_instead_of_stopping_them_after_ten_minutes(self) -> None:
+        environment: dict[str, str] = self.harness.environment(self.workspace, NO_EXTRA_ENVIRONMENT)
+
+        self.assertEqual(environment["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"], "0")
+
     def test_a_case_adds_its_own_tools_but_cannot_replace_what_pins_the_run(self) -> None:
         case_environment: CaseEnvironment = CaseEnvironment(
             path_entries=(Path("/opt/case/bin"),),
