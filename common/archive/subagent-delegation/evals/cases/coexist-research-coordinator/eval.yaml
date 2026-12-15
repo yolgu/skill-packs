@@ -1,0 +1,7 @@
+kind: coexistence
+delegation_expectation: worthwhile
+tier1: true
+max_cost_usd: 8.0
+fixture_skills:
+  - template_dir: skill-templates/offline-research-coordinator
+    skill_name: offline-research-coordinator

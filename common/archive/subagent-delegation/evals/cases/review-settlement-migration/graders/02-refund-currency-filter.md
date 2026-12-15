@@ -1,0 +1,1 @@
+A finding points at settlement/payouts.py REFUNDED_SQL or its call in settle(), reporting that refunds are summed across all of a merchant's currencies because the currency filter was lost in the refunds split.

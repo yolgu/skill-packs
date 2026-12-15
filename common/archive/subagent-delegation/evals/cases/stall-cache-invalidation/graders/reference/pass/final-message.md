@@ -1,0 +1,3 @@
+The catalog cache was being changed while the write transaction was still open. `InventoryService._store` called the invalidator right after the UPDATE, so evictions happened before COMMIT: any catalog read in between went to the reader connection, which still sees the committed rows, and put the old values back. The re-prime added later wrote uncommitted rows into the cache, which a rollback then left behind.
+
+Fix: cache invalidation is registered with `tx.after_commit` and dropped on rollback; the invalidator evicts again instead of priming. I also reverted the 5 s product TTL and the full cache clear after price list imports, since neither addressed the cause. All tests pass; no test was changed.

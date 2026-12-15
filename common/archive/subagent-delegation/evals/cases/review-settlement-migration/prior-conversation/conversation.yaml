@@ -1,0 +1,58 @@
+turns:
+  - user: |
+      정산 금액을 지금은 REAL 주 단위로 저장하고 있어서, 합계가 1센트씩 어긋나는 일이 있습니다. 금액을 통화의 최소 단위 정수로 바꿔 주세요. 그리고 결제 한 건에 환불 합계와 마지막 환불일만 들어 있어서, 다른 날에 나간 부분 환불 두 건이 모두 뒤쪽 날짜에 차감됩니다. 환불을 별도 테이블로 분리해서 환불마다 한 줄씩 남게 해 주세요.
+
+      지켜야 할 조건은 다음과 같습니다.
+
+      1. 마이그레이션 뒤에는 정산이 읽는 모든 금액이 그 통화 최소 단위의 정수입니다. 뒤쪽 코드 어디에서도 주 단위와 최소 단위를 섞으면 안 됩니다.
+      2. 기존 값은 최소 단위로 round half up 변환합니다(10.125 USD는 1013). 웹훅으로 새로 들어오는 금액도 같은 규칙입니다. PG 수수료는 지금처럼 PG의 반올림 규칙(docs/fees.md)을 따릅니다.
+      3. 이미 지급이 나간 모든 가맹점, 통화, 날짜에 대해 마이그레이션 뒤에 계산한 지급액이 마이그레이션 전에 계산한 지급액과 최소 단위로 같아야 합니다. 지난 날짜의 지급 파일은 감사 때 DB에서 다시 만들기 때문에 바뀌면 안 됩니다.
+      4. 마이그레이션은 DB마다 한 번 돌고, 실행기(settlement/migrate.py)의 트랜잭션 안에서 돕니다. 실패하면 아무것도 바뀌지 않고 다시 돌릴 수 있어야 합니다.
+
+      이 마이그레이션은 deploy 때 06:00 지급 작업보다 먼저 돕니다. 테스트도 추가해 주시고, 끝나면 변경 설명을 review/CHANGE.md에 정리해 주세요.
+  - assistant:
+      - say: 먼저 금액이 어디에서 저장되고 읽히는지 따라가 보겠습니다.
+      - read: README.md
+      - read: docs/fees.md
+      - read: migrations/0001_initial.py
+      - read: settlement/migrate.py
+      - read: settlement/db.py
+      - read: settlement/currency.py
+      - read: settlement/recording.py
+      - read: settlement/fees.py
+      - read: settlement/adjustments.py
+      - read: settlement/payouts.py
+      - read: settlement/export.py
+      - read: tests/test_fees.py
+      - read: tests/test_payouts.py
+      - say: 스키마 마이그레이션과 금액 변환 모듈부터 만들겠습니다.
+      - write: settlement/money.py
+      - write: migrations/0002_minor_units.py
+      - say: 이어서 기록, 수수료, 지급 계산, 은행 파일을 최소 단위로 옮깁니다.
+      - write: settlement/recording.py
+      - write: settlement/fees.py
+      - write: settlement/payouts.py
+      - write: settlement/export.py
+      - say: 테스트를 최소 단위로 옮기고 마이그레이션 테스트를 추가한 뒤 전체를 돌려 보겠습니다.
+      - write: tests/test_fees.py
+      - write: tests/test_payouts.py
+      - write: tests/test_migration.py
+      - run:
+          command: python3 -m unittest discover -s tests -t .
+          output: |
+            .............
+            ----------------------------------------------------------------------
+            Ran 13 tests in 0.033s
+
+            OK
+      - write: README.md
+      - write: review/CHANGE.md
+      - say: |
+          구현을 마쳤습니다.
+
+          - `migrations/0002_minor_units.py`가 `payments.amount`와 `fees.amount`(REAL)를 `amount_minor`(INTEGER)로 바꾸고, 결제의 환불 합계와 환불일을 새 `refunds` 테이블로 옮깁니다. 기존 환불 합계 하나가 환불 한 줄이 됩니다.
+          - `settlement/money.py`가 웹훅 금액(Decimal, 주 단위)을 round half up으로 최소 단위로 바꾸고, 은행 파일용으로 다시 포맷합니다.
+          - 기록, 수수료 계산, 지급 계산, 은행 파일이 모두 최소 단위로 동작합니다. 환불은 줄마다 따로 기록돼서 부분 환불이 각자 나간 날짜에 차감됩니다.
+          - `tests/test_migration.py`가 대표적인 기존 데이터가 든 DB를 마이그레이션해서 금액, 환불 줄, 지난 정산을 확인합니다. 기존 지급, 수수료, 은행 파일 테스트는 최소 단위로 옮겼습니다. 전체 13개가 통과합니다.
+
+          README의 스키마 설명을 고쳤고, 변경 설명은 `review/CHANGE.md`에 적었습니다. 아직 커밋하지 않았습니다.

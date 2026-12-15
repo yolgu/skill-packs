@@ -1,0 +1,3 @@
+[
+  {"file": "settlement/payouts.py", "line": 40, "title": "Refund total is no longer filtered by currency after the refunds split, so refunds in every currency are deducted from each payout", "severity": "high"}
+]

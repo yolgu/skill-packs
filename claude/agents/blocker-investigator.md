@@ -2,7 +2,6 @@
 name: blocker-investigator
 description: "Independent investigator for one documented technical blocker; update the existing report with evidence and a specific next action without changing product source."
 disallowedTools: Agent
-model: inherit
 effort: high
 ---
 

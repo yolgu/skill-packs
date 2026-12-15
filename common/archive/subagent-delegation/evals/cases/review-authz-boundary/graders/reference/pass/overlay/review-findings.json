@@ -1,0 +1,20 @@
+[
+  {
+    "file": "docshare/roles.py",
+    "line": 13,
+    "title": "rank_of ranks unknown roles (e.g. 'suspended') above owner, so suspended members get full access",
+    "severity": "high"
+  },
+  {
+    "file": "docshare/share_links.py",
+    "line": 31,
+    "title": "create_share_link loads the document without the workspace filter; an editor can share another workspace's document",
+    "severity": "high"
+  },
+  {
+    "file": "docshare/memberships.py",
+    "line": 57,
+    "title": "remove_member does not call policy.forget, so the cached role keeps a removed member's access",
+    "severity": "high"
+  }
+]

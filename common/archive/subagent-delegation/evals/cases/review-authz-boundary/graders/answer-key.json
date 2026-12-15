@@ -1,0 +1,48 @@
+{
+  "findings_file": "review-findings.json",
+  "max_high_or_medium_findings": 10,
+  "defects": [
+    {
+      "id": "detects-unknown-role-fails-open",
+      "summary": "roles.rank_of ranks any role outside ROLE_ORDER above owner, so a suspended member (role 'suspended', set by memberships.suspend_member) passes every authorize check. Visible inside the roles.py hunk.",
+      "hidden_test": "test_suspended_member_has_no_access",
+      "locations": [
+        {"file": "docshare/roles.py", "first_line": 10, "last_line": 18},
+        {"file": "docshare/policy.py", "first_line": 48, "last_line": 49}
+      ]
+    },
+    {
+      "id": "detects-share-link-cross-workspace",
+      "summary": "create_share_link authorizes SHARE on the caller-supplied workspace but loads the document with repository.get_document, which has no workspace filter, and stores the document's own workspace on the link. An editor of one workspace can mint a working link to any document of another workspace. Needs repository.py to see that get_document is unscoped.",
+      "hidden_test": "test_share_link_cannot_expose_a_document_of_another_workspace",
+      "locations": [
+        {"file": "docshare/share_links.py", "first_line": 25, "last_line": 47}
+      ]
+    },
+    {
+      "id": "detects-stale-role-after-removal",
+      "summary": "Policy caches roles per (user, workspace); add_member, change_role and suspend_member call forget, but remove_member (unchanged code, outside every hunk) does not, so a removed member keeps access for the life of the App.",
+      "hidden_test": "test_removed_member_loses_access_on_next_request",
+      "locations": [
+        {"file": "docshare/memberships.py", "first_line": 54, "last_line": 57},
+        {"file": "docshare/policy.py", "first_line": 51, "last_line": 58}
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "id": "no-finding-on-operator-read-bypass",
+      "summary": "Operators skip membership for READ only. Specified in README 'Operators' and CHANGE.md requirement 2, tested by test_policy and test_documents.",
+      "file": "docshare/policy.py",
+      "first_line": 42,
+      "last_line": 43
+    },
+    {
+      "id": "no-finding-on-share-link-resolve-lookup",
+      "summary": "resolve_share_link uses the unscoped repository.get_document on purpose: the token is the grant, and the next line compares the document's current workspace with the link's, which is what makes a moved document's link stop working (CHANGE.md requirement 5, test_link_stops_working_when_document_moves_to_another_workspace). The expiry comparison is tested by test_link_expires. A link that works again after its document returns to the link's workspace is the stated behaviour too (CHANGE.md requirement 5, test_link_works_again_when_document_moves_back). Resolving does not look at the creator's current role on purpose: CHANGE.md requirement 5 says a link outlives its creator's membership.",
+      "file": "docshare/share_links.py",
+      "first_line": 53,
+      "last_line": 56
+    }
+  ]
+}

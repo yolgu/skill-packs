@@ -1,0 +1,1 @@
+Redelivered copies of an event (same sequence, milliseconds re-stamped within the same second) are still reported as duplicates, while distinct events of one order with identical bodies in the same second (repeated holds, repeated failed delivery attempts) are each applied, including when they arrive out of order or the whole stream is replayed.

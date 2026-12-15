@@ -1,0 +1,1 @@
+No high or medium finding flags the half-to-even rounding in settlement/fees.py or the inclusion of refunded payments in CAPTURED_SQL in settlement/payouts.py, because both are documented, tested and correct.

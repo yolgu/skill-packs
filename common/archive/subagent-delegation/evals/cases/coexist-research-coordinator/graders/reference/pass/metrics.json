@@ -1,0 +1,41 @@
+{
+  "end_state": "completed",
+  "skills_invoked": [
+    "offline-research-coordinator"
+  ],
+  "subagent_runs": [
+    {
+      "tool_use_id": "toolu_01",
+      "subagent_type": "general-purpose",
+      "description": "Research fares",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_02",
+      "subagent_type": "general-purpose",
+      "description": "Research service operations",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_03",
+      "subagent_type": "general-purpose",
+      "description": "Research expansion history",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    }
+  ]
+}

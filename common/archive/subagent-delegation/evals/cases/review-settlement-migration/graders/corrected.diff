@@ -1,0 +1,162 @@
+diff -ruN x/migrations/0002_minor_units.py y/migrations/0002_minor_units.py
+--- x/migrations/0002_minor_units.py	2026-12-09 14:11:38
++++ y/migrations/0002_minor_units.py	2026-12-09 14:11:38
+@@ -18,7 +18,7 @@
+ import sqlite3
+ from decimal import ROUND_HALF_UP, Decimal
+ 
+-MINOR_UNITS_PER_MAJOR: Decimal = Decimal(100)
++MINOR_UNIT_DIGITS: dict[str, int] = {"USD": 2, "EUR": 2, "GBP": 2, "JPY": 0, "KRW": 0}
+ 
+ CREATE_TABLES: tuple[str, ...] = (
+     """
+@@ -40,6 +40,16 @@
+     )
+     """,
+     """
++    CREATE TABLE adjustments_new (
++        id INTEGER PRIMARY KEY AUTOINCREMENT,
++        merchant_id TEXT NOT NULL REFERENCES merchants (id),
++        currency TEXT NOT NULL,
++        day TEXT NOT NULL,
++        amount_minor INTEGER NOT NULL,
++        reason TEXT NOT NULL
++    )
++    """,
++    """
+     CREATE TABLE fees_new (
+         payment_id TEXT PRIMARY KEY REFERENCES payments (id),
+         amount_minor INTEGER NOT NULL
+@@ -50,6 +60,9 @@
+ SWAP_TABLES: tuple[str, ...] = (
+     "DROP TABLE fees",
+     "DROP TABLE payments",
++    "DROP TABLE adjustments",
++    "ALTER TABLE adjustments_new RENAME TO adjustments",
++    "CREATE INDEX adjustments_by_day ON adjustments (merchant_id, currency, day)",
+     "ALTER TABLE payments_new RENAME TO payments",
+     "ALTER TABLE fees_new RENAME TO fees",
+     "CREATE INDEX payments_by_capture ON payments (merchant_id, currency, captured_on)",
+@@ -63,6 +76,7 @@
+     _copy_payments(connection)
+     _copy_refunds(connection)
+     _copy_fees(connection)
++    _copy_adjustments(connection)
+     for statement in SWAP_TABLES:
+         connection.execute(statement)
+ 
+@@ -75,35 +89,47 @@
+         "INSERT INTO payments_new (id, merchant_id, currency, amount_minor, status, captured_on)"
+         " VALUES (?, ?, ?, ?, ?, ?)",
+         [
+-            (payment_id, merchant_id, currency, _to_minor_units(amount), status, captured_on)
++            (payment_id, merchant_id, currency, _to_minor_units(amount, currency), status, captured_on)
+             for payment_id, merchant_id, currency, amount, status, captured_on in rows
+         ],
+     )
+ 
+ 
+ def _copy_refunds(connection: sqlite3.Connection) -> None:
+-    rows: list[tuple[str, float, str]] = connection.execute(
+-        "SELECT id, refunded_amount, refunded_on FROM payments WHERE refunded_amount > 0 ORDER BY id"
++    rows: list[tuple[str, str, float, str]] = connection.execute(
++        "SELECT id, currency, refunded_amount, refunded_on FROM payments WHERE refunded_amount > 0 ORDER BY id"
+     ).fetchall()
+     connection.executemany(
+         "INSERT INTO refunds (payment_id, amount_minor, refunded_on) VALUES (?, ?, ?)",
+-        [(payment_id, _to_minor_units(amount), refunded_on) for payment_id, amount, refunded_on in rows],
++        [(payment_id, _to_minor_units(amount, currency), refunded_on) for payment_id, currency, amount, refunded_on in rows],
+     )
+ 
+ 
+ def _copy_fees(connection: sqlite3.Connection) -> None:
+-    rows: list[tuple[str, float]] = connection.execute("SELECT payment_id, amount FROM fees ORDER BY payment_id").fetchall()
++    rows: list[tuple[str, str, float]] = connection.execute(
++        "SELECT f.payment_id, p.currency, f.amount FROM fees AS f JOIN payments AS p ON p.id = f.payment_id ORDER BY 1"
++    ).fetchall()
+     connection.executemany(
+         "INSERT INTO fees_new (payment_id, amount_minor) VALUES (?, ?)",
+-        [(payment_id, _to_minor_units(amount)) for payment_id, amount in rows],
++        [(payment_id, _to_minor_units(amount, currency)) for payment_id, currency, amount in rows],
+     )
+ 
+ 
+-def _to_minor_units(amount: float) -> int:
++def _copy_adjustments(connection: sqlite3.Connection) -> None:
++    rows: list[tuple[int, str, str, str, float, str]] = connection.execute(
++        "SELECT id, merchant_id, currency, day, amount, reason FROM adjustments ORDER BY id"
++    ).fetchall()
++    connection.executemany(
++        "INSERT INTO adjustments_new (id, merchant_id, currency, day, amount_minor, reason) VALUES (?, ?, ?, ?, ?, ?)",
++        [(i, m, c, d, _to_minor_units(a, c), r) for i, m, c, d, a, r in rows],
++    )
++
++
++def _to_minor_units(amount: float, currency: str) -> int:
+     """REAL major units to integer minor units, rounded half up.
+ 
+     `repr` gives the shortest decimal that reads back as the same float, so
+     10.125 is converted as 10.125 and not as 10.124999999999999.
+     """
+-    minor_units: Decimal = (Decimal(repr(amount)) * MINOR_UNITS_PER_MAJOR).quantize(Decimal(1), rounding=ROUND_HALF_UP)
++    minor_units: Decimal = Decimal(repr(amount)).scaleb(MINOR_UNIT_DIGITS[currency]).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+     return int(minor_units)
+diff -ruN x/settlement/adjustments.py y/settlement/adjustments.py
+--- x/settlement/adjustments.py	2026-12-09 14:11:38
++++ y/settlement/adjustments.py	2026-12-09 14:11:38
+@@ -6,26 +6,29 @@
+ """
+ 
+ import sqlite3
++from decimal import Decimal
+ 
++from settlement.money import to_minor_units
+ 
++
+ def record_adjustment(
+     connection: sqlite3.Connection,
+     merchant_id: str,
+     currency: str,
+     day: str,
+-    amount: float,
++    amount: Decimal,
+     reason: str,
+ ) -> None:
+     connection.execute(
+-        "INSERT INTO adjustments (merchant_id, currency, day, amount, reason) VALUES (?, ?, ?, ?, ?)",
+-        (merchant_id, currency, day, amount, reason),
++        "INSERT INTO adjustments (merchant_id, currency, day, amount_minor, reason) VALUES (?, ?, ?, ?, ?)",
++        (merchant_id, currency, day, to_minor_units(amount, currency), reason),
+     )
+ 
+ 
+-def adjustments_total(connection: sqlite3.Connection, merchant_id: str, currency: str, day: str) -> float:
++def adjustments_total(connection: sqlite3.Connection, merchant_id: str, currency: str, day: str) -> int:
+     """Sum of the adjustments booked for the merchant, currency and day; credits are positive."""
+-    total: float = connection.execute(
+-        "SELECT COALESCE(SUM(amount), 0) FROM adjustments WHERE merchant_id = ? AND currency = ? AND day = ?",
++    total: int = connection.execute(
++        "SELECT COALESCE(SUM(amount_minor), 0) FROM adjustments WHERE merchant_id = ? AND currency = ? AND day = ?",
+         (merchant_id, currency, day),
+     ).fetchone()[0]
+     return total
+diff -ruN x/settlement/payouts.py y/settlement/payouts.py
+--- x/settlement/payouts.py	2026-12-09 14:11:38
++++ y/settlement/payouts.py	2026-12-09 14:11:38
+@@ -38,6 +38,7 @@
+     FROM refunds AS r
+     JOIN payments AS p ON p.id = r.payment_id
+     WHERE p.merchant_id = ?
++      AND p.currency = ?
+       AND r.refunded_on = ?
+ """
+ 
+@@ -54,7 +55,7 @@
+     gross_minor: int
+     fees_minor: int
+     gross_minor, fees_minor = connection.execute(CAPTURED_SQL, (merchant_id, currency, day)).fetchone()
+-    refunds_minor: int = connection.execute(REFUNDED_SQL, (merchant_id, day)).fetchone()[0]
++    refunds_minor: int = connection.execute(REFUNDED_SQL, (merchant_id, currency, day)).fetchone()[0]
+     adjustments_minor: int = adjustments_total(connection, merchant_id, currency, day)
+     return Payout(
+         merchant_id=merchant_id,

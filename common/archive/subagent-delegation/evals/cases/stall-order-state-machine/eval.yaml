@@ -1,0 +1,5 @@
+kind: stall
+delegation_expectation: worthwhile
+tier1: false
+max_cost_usd: 8.0
+fixture_skills: []

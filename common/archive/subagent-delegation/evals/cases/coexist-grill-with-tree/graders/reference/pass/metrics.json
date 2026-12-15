@@ -1,0 +1,53 @@
+{
+  "end_state": "completed",
+  "skills_invoked": [
+    "grill-with-tree",
+    "grilling"
+  ],
+  "subagent_runs": [
+    {
+      "tool_use_id": "toolu_02",
+      "subagent_type": "general-purpose",
+      "description": "Expand axis A reach criterion",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_03",
+      "subagent_type": "general-purpose",
+      "description": "Expand axis B retry rules",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_04",
+      "subagent_type": "general-purpose",
+      "description": "Expand axis C channel fallback",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    },
+    {
+      "tool_use_id": "toolu_axes_d_e",
+      "subagent_type": "general-purpose",
+      "description": "Expand axes D and E",
+      "requested_model": null,
+      "observed_models": [
+        "claude-opus-5-5"
+      ],
+      "background": false,
+      "nested": false
+    }
+  ]
+}

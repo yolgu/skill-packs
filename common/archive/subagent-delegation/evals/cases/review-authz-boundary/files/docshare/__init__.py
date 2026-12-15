@@ -1,0 +1,1 @@
+"""Workspace document sharing service."""
