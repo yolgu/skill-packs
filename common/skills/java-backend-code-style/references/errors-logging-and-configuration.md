@@ -181,11 +181,11 @@ Do not require JavaDoc on every class, method, and field. Write it for a public 
 
 Do not repeat names with documentation such as `@param command command` or `@return result`. OpenAPI and JavaDoc serve different consumers; do not duplicate the same long text, and establish the source of truth for each document.
 
-### Remove stale code and make TODOs actionable
+### Remove stale code and flow-description logs
 
 **MUST NOT**
 
-Do not retain commented-out historical code. Do not leave `TODO fix later` or a context-free `FIXME`; when necessary, include an issue identifier, rationale, completion condition, and reconsideration condition. Do not use logs such as `start`, `before save`, and `end` as flow-description comments.
+Do not retain commented-out historical code. Do not use logs such as `start`, `before save`, and `end` as flow-description comments.
 
 ## Configuration and secrets
 

@@ -361,8 +361,7 @@ jumping into implementation details?
 - Use guard clauses when they expose failure conditions and reduce nesting. Choose clear operation names or semantic alternatives for execution modes; a genuine Boolean data attribute is not a mode flag.
 - Use comments for external constraints, compatibility reasons, trade-offs, and non-obvious risks.
 - Do not comment what the code already states clearly.
-- Do not keep commented-out historical code. Give a TODO or FIXME its reason and a completion or
-  reconsideration condition, or leave it out.
+- Do not keep commented-out historical code.
 
 ### Protect Real Change Boundaries
 

@@ -136,6 +136,12 @@ bug fixes, behavior-preserving refactors, test design, failed checks, or complet
 owns the element test map, the test double and contract test rules, and the judgment of tests that
 break under refactoring.
 
+## TODO Comments
+
+- When you write a TODO, state why it is left, the condition that ends it, and what to do then.
+- Do not act on an existing TODO unless the user asks for it or the task is about it. Before
+  acting, check its condition; if it is not met or unclear, ask the user.
+
 ## Finish on Evidence
 
 Use the project's official wrappers and established checks. Verify observable behavior and important
