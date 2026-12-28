@@ -142,6 +142,28 @@ break under refactoring.
 - Do not act on an existing TODO unless the user asks for it or the task is about it. Before
   acting, check its condition; if it is not met or unclear, ask the user.
 
+## Run Tests at the Right Time
+
+A test run after every small edit costs time without adding evidence, while a run that is too narrow
+lets regressions through.
+
+- Run tests after finishing one observable behavior or one refactoring step, not after every file
+  edit. Cover the changed behavior and the code that uses it.
+- When writing a failing test first, or narrowing down a failure whose cause is unknown, change one
+  thing at a time and check it. Once the cause of each failure is confirmed, fix those failures
+  together and run the tests once.
+- Run the full suite when a project rule requires it, or when the affected tests cannot be
+  identified, as with a dependency, build configuration, or schema change. Run it after the related
+  tests pass. When the work will be pushed, run it on the exact commit to be pushed, after committing
+  and rebasing. If the project has neither such a rule nor CI that runs the tests, run the full suite
+  once before pushing.
+- When the full suite fails, fix every failure this change caused, get the failed tests passing
+  first, and then run the full suite again on the final code. Report failures that already existed
+  separately, with evidence.
+- When running the full suite or filtering test output, save the complete output to a temporary file
+  outside the repository and check the exit code of the test command itself, not of a later command
+  in the pipeline. While the code is unchanged, read that file instead of running the tests again.
+
 ## Finish on Evidence
 
 Use the project's official wrappers and established checks. Verify observable behavior and important
