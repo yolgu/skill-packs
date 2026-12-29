@@ -1,6 +1,6 @@
 ---
 name: java-backend-code-style
-description: Write, modify, refactor, or review Java backend implementation on top of code-principles, using explicit Java types, role-based names, DTO construction and conversion, storage-only JPA entities, Spring Data, QueryDSL, SQL, MyBatis mappers, Spring transactions, message consumers and after-commit listeners, and the Java forms of the feature implementation flow including the end-to-end test base. Use for concrete Java and framework decisions, not for selecting an overall directory architecture.
+description: Write, modify, refactor, or review Java backend implementation on top of code-principles, using explicit Java types, role-based names, DTO construction and conversion, storage-only JPA entities, Spring Data, QueryDSL, SQL, Spring transactions, message consumers and after-commit listeners, and the Java forms of the feature implementation flow including the end-to-end test base. Use for concrete Java and framework decisions, not for selecting an overall directory architecture.
 ---
 
 # Java Backend Code Style
@@ -21,7 +21,7 @@ Read only the references relevant to the work, in full.
 | Java method expression, access, or names | [Object and method style](references/object-and-method-style.md) |
 | HTTP models, DTO conversion, or Jackson | [HTTP, DTO, and JSON](references/http-dto-and-json-style.md) |
 | Pure business objects, validation, Optional, or authorization | [Domain and authorization](references/domain-and-authorization-style.md) |
-| JPA Entity, Repository, QueryDSL, SQL, or MyBatis mapper | [Persistence and queries](references/persistence-jpa-querydsl-and-sql.md) |
+| JPA Entity, Repository, QueryDSL, or SQL | [Persistence and queries](references/persistence-jpa-querydsl-and-sql.md) |
 | Service, Spring Bean, transaction, provider, Scheduler, Batch, message consumer (Kafka, RabbitMQ), or after-commit event listener | [Spring boundaries and adapters](references/spring-boundaries-and-adapters.md) |
 | Exception, logging, JavaDoc, configuration, or secret | [Errors, logging, and configuration](references/errors-logging-and-configuration.md) |
 | Tests, web slice tests, test doubles and contract tests, `*Test` and `*IT` names, the end-to-end test base, entry-point outer-loop tests, failure-path tests, or code-change verification | [Testing and verification](references/testing-and-verification.md) |
