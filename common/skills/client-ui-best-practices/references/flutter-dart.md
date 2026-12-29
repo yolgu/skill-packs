@@ -42,19 +42,37 @@ platform directory가 존재한다는 사실만으로 지원 대상을 단정하
 
 ## 기능 구조와 의존 방향
 
-기본은 기능 중심 수직 분할이다.
+기본은 기능 중심 수직 분할이다. 기능 하나가 `modules` 아래의 폴더 하나다.
 
 ```text
 lib/
   app/
-  features/
-    checkout/
+  modules/
+    notices/          보통 module: 역할별 폴더
+      api/
+      components/
+      screens/
+      state/
+      storage/
+      utils/
+    checkout/         business rule이 client에 있는 module: 네 계층
       domain/
       application/
       infrastructure/
       presentation/
   shared/
 ```
+
+두 module의 안쪽은 같은 것을 다르게 나눈 모습이다.
+
+| 네 계층 | 역할별 폴더 |
+| --- | --- |
+| `presentation` | `screens`, `components`, `state` |
+| `infrastructure` | `api`, `storage` |
+| `domain`, `application` | 없음. business rule을 서버가 소유해 client에 둘 것이 없는 경우다 |
+
+- import는 한 방향이다. `shared`는 `modules`와 `app`을 import하지 않고, module은 `app`을 import하지 않는다. `app`이 module을 조립한다.
+- 이 구조가 프로젝트의 규칙이면 구조 test로 강제한다. `lib` 바로 아래의 이름, module이 가질 수 있는 폴더, import 방향을 어기면 실패하게 한다.
 
 이 예시의 네 내부 계층을 모든 기능에 강제하지 않는다.
 
