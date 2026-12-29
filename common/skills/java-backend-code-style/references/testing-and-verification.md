@@ -77,7 +77,7 @@ Write a web slice test with `@WebMvcTest` that loads the controller with its API
 
 #### Repository and Query
 
-Integration-test each persistence adapter (a JPA repository or a MyBatis mapper) against the real database as the contract test of every repository method a service test doubles: assert that method's meaning there (the value returned when nothing matches, ordering, affected-row counts). The same tests cover (1) queries with their own logic (QueryDSL joins and projections, Native SQL, database functions, sorting and pagination, dates and nulls, bulk affected-row counts) and (2) the interpretation of the last line of defense: a constraint violation translated into the defined failure meaning with the same error code the pre-check path reports, and zero affected rows on a conditional update read as a conflict. Do not prove production-database-specific syntax with H2 alone.
+Integration-test each persistence adapter against the real database as the contract test of every repository method a service test doubles: assert that method's meaning there (the value returned when nothing matches, ordering, affected-row counts). The same tests cover (1) queries with their own logic (QueryDSL joins and projections, Native SQL, database functions, sorting and pagination, dates and nulls, bulk affected-row counts) and (2) the interpretation of the last line of defense: a constraint violation translated into the defined failure meaning with the same error code the pre-check path reports, and zero affected rows on a conditional update read as a conflict. Do not prove production-database-specific syntax with H2 alone.
 
 #### External Adapter
 

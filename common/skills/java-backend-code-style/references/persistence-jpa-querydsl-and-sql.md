@@ -1,4 +1,4 @@
-# JPA, QueryDSL, SQL, and MyBatis Rules
+# JPA, QueryDSL, and SQL Rules
 
 ## Table of contents
 
@@ -7,7 +7,6 @@
 - [Repositories and query tools](#repositories-and-query-tools)
 - [QueryDSL](#querydsl)
 - [SQL](#sql)
-- [MyBatis mappers](#mybatis-mappers)
 
 ## Domain and JPA models
 
@@ -108,19 +107,20 @@ Treat a repository as a persistence boundary for lookup and storage. Its contrac
 
 Separate a `...QueryRepository` when a complex query's result and reason to change materially differ from the repository's ordinary lookup and storage. Do not create both a formal Command Repository and Query Repository for a simple domain.
 
-### Choose the simplest suitable query tool
+### Query through entities, and use native SQL only when they cannot
 
 **MUST**
 
-Choose the simplest clear tool for the query purpose.
+Write every query against entities, with the simplest tool that states it clearly.
 
 | Purpose | Default choice |
 |---|---|
-| Single lookup by identifier, save or delete, short fixed conditions | Spring Data JPA |
-| Optional search criteria, dynamic filters, sorting and pagination, nearby joins | QueryDSL JPA with `JPAQueryFactory` |
-| Many-table joins, UNION, complex aggregation, database functions, reports, database-specific expressions | QueryDSL SQL, JPASQLQuery, or managed Native SQL |
+| Single lookup by identifier, save or delete, short fixed conditions | Spring Data JPA: a derived method, or JPQL in `@Query` |
+| Optional search criteria, dynamic filters, sorting and pagination, joins and aggregation | QueryDSL JPA with `JPAQueryFactory` |
 
-Determine in order whether QueryDSL JPA is clear and efficient, whether QueryDSL SQL offers useful type safety, and whether Native SQL is the more direct contract. Do not treat Native SQL itself as a failure.
+Native SQL, which includes QueryDSL SQL and `JPASQLQuery`, is for two cases: JPQL and QueryDSL JPA have no syntax for what the query must do, or the entity query returns or stores a different result on the supported database. A long statement or many joins is not one of them. An entity query names attributes, so a renamed column is fixed once in the mapping and a removed attribute fails at compile time or at startup; a native statement carries table and column names as text that only running it checks.
+
+Record each native query with its reason, in the list the project keeps for them or, when it keeps none, in a comment on the query, so that a reader can tell why the entity query was not used.
 
 ### Prefer composition for QueryDSL repositories
 
@@ -196,13 +196,11 @@ Use stable ordering and a tie-breaking identifier for pagination. Map client-pro
 
 ## SQL
 
-### Keep complex SQL near its owning business code
+### Keep native SQL in the repository implementation that runs it
 
-**SHOULD**
+**MUST**
 
-When the project uses business modules, keep complex SQL near the owning code. Use business-purpose filenames such as `find-authorized-members-for-export.sql` and `summarize-daily-coupon-redemptions.sql`; do not use `query1.sql`, `common.sql`, or `temp.sql`.
-
-Place complex joins, aggregations, CTEs, UNIONs, database-specific functions, compatibility behavior, or performance-tuning history in a separate file when they need to be read and verified as an independent contract. A short fixed native query may remain in Java code when the project manages that convention consistently.
+Write a native statement in the repository implementation that runs it, as a text block where the Java version has them, beside the code that binds its parameters and maps its rows. Do not load a query from a separate `.sql` resource: read apart from its parameters and row mapping it drifts from them, and a search for the query's callers ends at a file name. Schema and data-migration scripts are files by nature; this rule is about the queries the application runs.
 
 ### Make SQL inputs and results explicit
 
@@ -222,7 +220,7 @@ Place complex joins, aggregations, CTEs, UNIONs, database-specific functions, co
 
 **MUST**
 
-Make the owning business area, purpose, read and write tables, result-row meaning, database-specific syntax, time-zone and period boundaries, deduplication, null handling, actual compatibility rationale, when applicable, and related tests traceable for complex or database-specific SQL. Do not copy a verbose comment template into every file; document only information that code and tests do not reveal.
+Make the owning business area, purpose, read and write tables, result-row meaning, database-specific syntax, time-zone and period boundaries, deduplication, null handling, actual compatibility rationale, when applicable, and related tests traceable for complex or database-specific SQL. Do not copy a verbose comment template onto every query; document only information that code and tests do not reveal.
 
 For write SQL, make the owned tables, allowed states, expected row count, re-execution safety, follow-up behavior, and persistence-context handling explicit.
 
@@ -245,65 +243,3 @@ Verify database-specific syntax and complex queries against the actual supported
 - Execution plans and performance criteria at a representative scale
 
 Do not treat passing H2 tests as proof of production-database behavior specific to CUBRID, PostgreSQL, Oracle, or another database.
-
-## MyBatis mappers
-
-### Treat the mapper interface as the public persistence contract
-
-**MUST**
-
-A MyBatis mapper is a persistence adapter: the mapper interface is the public repository contract and the XML mapping is its implementation. Do not add a separate contract interface or an implementation class with the same role on top of it. The JPA form of this rule is "Keep the public repository contract independent of JPA"; do not restate it for mappers.
-
-### Keep MyBatis execution types out of mapper signatures
-
-**MUST NOT**
-
-Do not expose `RowBounds`, `ResultHandler`, `Cursor`, or another MyBatis execution type in a mapper signature. Inputs and results are business objects, result records, or standard Java values.
-
-### Map rows into business objects in one place
-
-**MUST**
-
-Map query results directly into business objects or result records with constructor mapping in a `resultMap`. Do not publish a `Map` result as the public contract. Keep the conversion between the row structure and the business object in that one `resultMap`, and do not repeat it in Java.
-
-### Bind values and allow-list identifiers
-
-**MUST**
-
-Bind values with `#{}` only. Use `${}` only for an identifier that comes from a closed enum or an allow list, such as a sort key or a table suffix, never for external input. A search for `${` in mapper XML is a machine-check hint, not a substitute for review.
-
-### Keep business rules out of mapper XML
-
-**MUST NOT**
-
-Dynamic SQL in the XML assembles conditions; it does not decide business rules. The service or domain decides and passes the decision as a value. Do not encode state transitions, authorization, or calculation rules in `<if>` or `<choose>` branches.
-
-### Let the application service own the mapper's transaction
-
-**MUST**
-
-The application service owns the transaction boundary and the mapper call participates in it, as "Keep business transactions at the application layer" in [Spring boundaries and adapters](spring-boundaries-and-adapters.md) requires. A mapper method does not open its own transaction.
-
-### Record mixed JPA and MyBatis use at design time
-
-**SHOULD**
-
-When one Use Case uses both JPA and a MyBatis mapper in the same transaction, a JPA change that has not been flushed is invisible to the mapper's read. Record such a Use Case in the plan item's design field together with the ordering or flush decision it relies on.
-
-### Verify database-specific translation instead of encoding it
-
-**SHOULD**
-
-Do not encode database-specific exception translation as a rule here. Verify it on the supported database as "Verify database-specific queries on the supported database" requires; a database missing from Spring's SQL error code table is confirmed in the base work item.
-
-### Integration-test every mapper method a service test doubles
-
-**MUST**
-
-Integration-test a MyBatis mapper against the real database as the contract test of every mapper method that a service test replaces with a double: assert that method's meaning there (the value returned when nothing matches, ordering, affected-row counts). Queries with their own logic and the interpretation of the last line of defense (constraint violation translation, zero affected rows on a conditional update) are tested in the same integration tests. The test forms are in [Testing and verification](testing-and-verification.md).
-
-### Follow the SQL rules for mapper SQL
-
-**MUST**
-
-SQL inside a MyBatis mapper XML follows the [SQL](#sql) section; do not repeat those rules here.

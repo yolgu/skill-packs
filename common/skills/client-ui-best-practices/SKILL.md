@@ -38,6 +38,7 @@ Do not conclude the target technology or deployment platform merely because a co
 - Summarize the user's goal, completion criteria, non-goals, and changeable scope in one sentence each.
 - Check existing user changes in the working tree and preserve unrelated changes.
 - Check architecture and layer boundaries, naming, file layout, dependency direction, and test conventions.
+- When the project has its own code rules skill, load it together with this one, and read the structure tests the repository carries, such as an import-rule test, before adding files. Where they differ from this skill, they decide.
 - Check state management, server state, routing, forms, serialization, test tools, and their actual versions in the manifest, lockfile, and imports.
 - Find the actual build, typecheck, lint, analysis, and test commands in package scripts, tool configuration, and project documentation.
 

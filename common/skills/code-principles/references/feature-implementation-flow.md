@@ -182,7 +182,7 @@ partitions, hypotheses, and what a passing test lets you claim.
 
 - Order: the top layer of the entry point (the controller for HTTP), then the application service,
   then the domain object when promotion applies, then the persistence adapter (for example a JPA
-  repository or a MyBatis mapper). Build in a lower layer only what the layer above actually needs.
+  repository). Build in a lower layer only what the layer above actually needs.
 - Inner loop: write each element's tests together with the element as implementation descends, as
   the test map in [Review and Verification](review-and-verification.md#the-element-test-map) assigns
   them.

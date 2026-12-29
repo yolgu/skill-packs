@@ -86,7 +86,7 @@ You MUST complete each phase before proceeding to the next.
 
    **Cleanup rule for diagnostic output (apply before completion):**
    - Keep diagnostic output at component boundaries as DEBUG or TRACE on a per-class logger; switching it on and off is configuration's job (for example a Spring Boot `logging.level.<logger>` property, its environment-variable form, or the actuator loggers endpoint at runtime). Do not delete it.
-   - Delete one-off output: standard-output prints and whole-object dumps; output that duplicates what the framework already records at DEBUG (Hibernate SQL, MyBatis mapper SQL, Spring Web request logs); hot-path output whose message construction is expensive even when the level is off.
+   - Delete one-off output: standard-output prints and whole-object dumps; output that duplicates what the framework already records at DEBUG (Hibernate SQL, Spring Web request logs); hot-path output whose message construction is expensive even when the level is off.
    - Raising anything to INFO or above makes it a designed log point; do that deliberately and list it in the fix summary.
    - Level choice, masking, body and secret exclusion, and parameterized messages follow the logging section of the language rules.
 

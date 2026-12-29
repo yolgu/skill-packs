@@ -18,7 +18,7 @@ Identify:
 
 Do not move generated files or platform build roots without following their generators and build configuration.
 
-## Domain-Oriented Shape
+## Module-Oriented Shape
 
 Use this as a scalable option, not a required template:
 
@@ -30,8 +30,15 @@ lib/
 │   ├── config/
 │   ├── theme/
 │   └── errors/
-├── domains/
-│   └── orders/
+├── modules/
+│   ├── notices/              an ordinary module: role folders
+│   │   ├── api/
+│   │   ├── components/
+│   │   ├── screens/
+│   │   ├── state/
+│   │   ├── storage/
+│   │   └── utils/
+│   └── orders/               a module with business rules of its own: layers
 │       ├── presentation/
 │       │   ├── pages/
 │       │   ├── widgets/
@@ -40,18 +47,29 @@ lib/
 │       ├── domain/
 │       ├── infrastructure/
 │       └── config/
-├── features/
 └── shared/
     └── ui/
 ~~~
 
-For a simple data-centric application, Flutter's Views, ViewModels, Repositories, and Services may be sufficient. Add a Domain or Application layer only when business behavior and orchestration justify it.
+One business area is one folder under `modules`. Imports run one way: `shared` imports neither `modules` nor `app`, a module does not import `app`, and `app` composes the modules.
+
+The two modules show the same split at two sizes:
+
+| Layered module | Role-folder module |
+|---|---|
+| `presentation` | `screens`, `components`, `state` |
+| `infrastructure` | `api`, `storage` |
+| `domain`, `application` | none: the server owns the business rules, so the client has nothing to put there |
+
+Start a module with role folders; `utils` holds helpers that only the module uses. For a simple data-centric application, Flutter's Views, ViewModels, Repositories, and Services may be sufficient. Add a Domain or Application layer, as in `orders`, only when business behavior and orchestration on the client justify it.
+
+When the project relies on this layout as a rule, enforce it with a structure test that fails on a top-level name, a module folder, or an import outside the rule; verification.md covers the choice of check.
 
 ## Embedded Capability Widgets
 
 A widget-level capability that several screens embed and that owns state and resources but no route, such as a media player, an editor, or a picker, is placed by "Capability Modules Without an Entry Point of Their Own" in architecture-model.md.
 
-- Do not file it under the first screen or domain that used it; check who imports it and what it imports.
+- Do not file it under the first screen or module that used it; check who imports it and what it imports.
 - Expose the widget and the value types hosts pass at the module root, and keep its state owner, adapters, and view pieces in a private subfolder.
 - Do not split it into a package while it still needs the app's theme, strings, or shared helpers.
 - When the project runs its own structure check, extend the check so outside code imports only the module's root files.
@@ -110,10 +128,10 @@ Do not add interfaces without a real architectural boundary or variation.
 ## Routing
 
 - Keep root router composition in app.
-- Let domains expose page builders or typed route descriptors when the router supports it.
-- Keep route names and argument schemas with the owning page or domain.
+- Let modules expose page builders or typed route descriptors when the router supports it.
+- Keep route names and argument schemas with the owning page or module.
 - Treat deep links as external input and validate them at the Presentation boundary.
-- Do not model domains from URL path nesting alone.
+- Do not model modules from URL path nesting alone.
 
 If a router generates files, routes, or typed classes, keep generated artifacts at configured paths and adapt around them.
 
@@ -126,7 +144,7 @@ Within a reusable Dart package:
 - avoid consumers importing another package's lib/src
 - split a separate package only when a real reusable or ownership boundary warrants it
 
-Do not turn every domain directory into a package. Package boundaries add build, versioning, dependency, and tooling overhead.
+Do not turn every module directory into a package. Package boundaries add build, versioning, dependency, and tooling overhead.
 
 ## Platform-Specific Code
 
@@ -143,7 +161,7 @@ Do not duplicate domain rules in Dart and native platform code.
 Use the narrowest owner:
 
 - page-specific assets and strings near the page when supported by project conventions
-- domain vocabulary and assets in the domain
+- module vocabulary and assets in the module
 - themes, application locale setup, environment binding, and global assets in app
 - package declarations and asset registration in pubspec as Composition
 
@@ -171,7 +189,7 @@ After moves, run formatting, analyzer, affected tests, code generation checks, a
 ## Avoid
 
 - a universal core or utils folder containing domain-specific code
-- a reusable capability widget filed under the first screen or domain that happened to use it
+- a reusable capability widget filed under the first screen or module that happened to use it
 - business rules in Widgets, route callbacks, or repositories
 - one global state object for unrelated contexts
 - forced Domain and UseCase folders for a trivial app
