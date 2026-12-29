@@ -154,6 +154,11 @@ test libraries, slice setups), and the client UI rules own the frontend forms.
   stubbing its queries and expecting its commands, and the persistence adapter's real-database
   integration test confirms the meaning of every method so doubled.
 - Real-database end-to-end tests then prove only what doubles cannot, as listed above.
+- When a real implementation can run only where the automated suite cannot (a platform view, a
+  native player, hardware), keep that adapter thin and move the ordering, timeout, and retry rules
+  to the caller side of the interface, where doubles and a fake clock can exercise them. Pair the
+  double with a named manual check on the real target that lists the meaning of each doubled
+  method, and report that pair as manually verified, not automated.
 
 ### Tests That Break Under Refactoring
 

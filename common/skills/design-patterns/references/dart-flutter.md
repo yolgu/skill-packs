@@ -22,6 +22,8 @@ Use widget composition and callbacks within the current presentation approach. D
 
 Check whether Listenable, Stream, or the current state tool already provides change notifications (Observer). Before adding another event bus, determine who actually needs to publish and who needs to react. Establish ownership of subscriptions, cancellation, dispose, and resource release, and check late asynchronous responses after the state owner terminates within the affected change scope.
 
+Before exposing a controller that a parent creates and passes to a widget, count what parents actually command or observe. When inputs fit widget parameters and outputs fit callbacks, keep the state owner inside the widget and expose no handle: every parent that owns a handle must also create it, dispose it, and repeat the same lifecycle handling. Accept an optional controller when only some parents drive the widget, and require a parent-owned one when parents drive most transitions. Starting internal and adding an optional controller later is additive, while the reverse changes every parent. An existing usage that already passes a controller is evidence to evaluate, not a reason to keep the handle.
+
 Determine shared lifetimes within existing composition and state-management scopes. Do not introduce a mutable global Singleton simply for convenient access from every feature. Even if global access already exists, do not expand the current task into an unrelated wholesale replacement.
 
 ## Repository and Platform Boundaries
