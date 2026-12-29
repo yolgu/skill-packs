@@ -17,6 +17,8 @@ Design and audit requests are read-only. An explicit request to apply or refacto
 
 Trace representative capabilities from their entry points to data or external systems. Inspect source roots, manifests, imports, public exports, runtime discovery, composition, routes, migrations, configuration ownership, and tests.
 
+When the project has its own code rules skill, load it together with this one, and read the structure tests the repository carries, such as an architecture or import-rule test, before proposing a layout: they state the boundary the project already enforces. Where they differ from this skill's references, they decide.
+
 Distinguish the compile-time type graph from runtime calls. Return types, conversion parameters, annotations, and generic arguments can expose an internal package even without a direct call to its implementation.
 
 Read [Architecture Model](references/architecture-model.md) before deciding a non-trivial structure. It defines directory responsibilities, contract questions, ownership, public/internal placement, and module dependencies. Keep the representation proportional to the task; do not create a contract file for every folder.

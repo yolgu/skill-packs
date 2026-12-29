@@ -11,6 +11,8 @@ Own the concrete Java and Spring forms of the rules; code-principles is the base
 
 Inspect the module's Java/toolchain version, build and formatter settings, package declarations, annotation processors, public signatures, and relevant tests. Apply framework rules only when that technology is actually used.
 
+When the project has its own code rules skill, load it together with this one, and read the structure tests the repository carries, such as an architecture or import-rule test, before adding code. Where they differ from this skill, they decide.
+
 ## Select References
 
 Read only the references relevant to the work, in full.
