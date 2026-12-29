@@ -1,0 +1,5 @@
+interface:
+  display_name: "Grill with Tree and Diagram"
+  short_description: "Decision-tree interview that also keeps diagrams"
+policy:
+  allow_implicit_invocation: false
