@@ -18,6 +18,8 @@ Implement an actual business concept as a plain Java class that owns its state a
 
 For example, a Coupon business object may expose redeem(memberId, redeemedAt) and reject expiry. CouponJpaEntity only represents storage; the repository converts between storage and its public data contract.
 
+That contract exchanges DTOs, so the service is where stored values become a business object: it constructs the object from the repository result's values, invokes the behavior, and passes the resulting values back in a repository request. Weigh this before modeling a whole record as a business object, because the same state then has three shapes (business object, repository DTO, JPA Entity) and two conversions. [Examples](examples.md#business-rule-and-guarded-write) shows the flow.
+
 Introduce business objects only for actual concepts or rules. Simple CRUD can use service and repository DTOs without a second class mirroring every table. The [JPA reference](persistence-jpa-querydsl-and-sql.md#jpa-entities-and-relationships) defines persistence constructors and accessors.
 
 ### Distinguish new construction from restoration

@@ -175,6 +175,18 @@ Use a vertical feature slice when a user-visible behavior has its own input, use
 
 Place a cross-context user journey in an application-level feature or process manager that orchestrates published context interfaces. Do not move the participating contexts' business rules into the feature.
 
+### Capability Modules Without an Entry Point of Their Own
+
+Some modules are a capability that several domains embed, such as a player, an editor, or a picker with its own state and resources, and have no route, screen, or endpoint of their own. A taxonomy keyed by entry point (pages by route, controllers by resource) has no obvious slot for them. Decide the placement from evidence:
+
+1. Count the dependency edges first. List who imports the module and what it imports. A module that several domains consume and that imports none of them is owned by none of them. A conceptual reading ("this is part of that domain's content") or the folder of the first consumer does not establish ownership; the import direction does.
+2. Compare every candidate root by the same criteria: which rule already enforced at that root keeps the module independent of its consumers, which rule keeps its internals private, whether the root's stated meaning fits, which rules or tools the placement changes, and how hard a later move is.
+3. Prefer the root whose existing enforced rule protects the property that matters most for the module, and add the one rule that is missing. "This location needs no tool change" is not evidence of fit: read what the check actually enforces there. A root whose sibling units may import each other's public files does not keep a capability module independent of them.
+4. Give the module the shape a domain gets: public files at its root, internals in a private subfolder, both checked.
+5. Do not add a top-level category for a single member. Record the count that would justify one (a few such modules) and move the folders then; a folder-level move stays cheap.
+
+A capability module under a shared root is not the "business-specific code in shared" smell when it has its own contract, imports no business module, and its boundary is checked. The smell is another domain's rules or vocabulary sitting in shared code with no boundary.
+
 ### Composition Scope
 
 Use app, bootstrap, or config for system-wide composition. Delegate capability-specific setup to its owner when technical modules exist:
@@ -337,6 +349,8 @@ Move code into technical shared only when it is:
 
 Examples include a design-system primitive, a generic clock adapter contract, or domain-neutral tracing support.
 
+A self-contained capability that several domains embed can also live under the shared root, under the conditions in "Capability Modules Without an Entry Point of Their Own" (section 4).
+
 ### Shared Kernel
 
 Use a Shared Kernel only when:
@@ -405,7 +419,7 @@ Investigate these patterns rather than automatically rewriting them:
 - pages calling database or raw network clients
 - deep imports into another context's internal folders
 - bidirectional or cyclic module dependencies
-- shared folders containing business-specific code
+- shared folders containing business-specific code (a bounded capability module with its own checked contract is not this smell; see section 4)
 - one table written by several contexts
 - migrations stored outside the data owner
 - global config containing context-specific business policy

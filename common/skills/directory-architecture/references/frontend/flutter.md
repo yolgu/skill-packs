@@ -47,6 +47,15 @@ lib/
 
 For a simple data-centric application, Flutter's Views, ViewModels, Repositories, and Services may be sufficient. Add a Domain or Application layer only when business behavior and orchestration justify it.
 
+## Embedded Capability Widgets
+
+A widget-level capability that several screens embed and that owns state and resources but no route, such as a media player, an editor, or a picker, is placed by "Capability Modules Without an Entry Point of Their Own" in architecture-model.md.
+
+- Do not file it under the first screen or domain that used it; check who imports it and what it imports.
+- Expose the widget and the value types hosts pass at the module root, and keep its state owner, adapters, and view pieces in a private subfolder.
+- Do not split it into a package while it still needs the app's theme, strings, or shared helpers.
+- When the project runs its own structure check, extend the check so outside code imports only the module's root files.
+
 ## Map Flutter Roles
 
 | Flutter concept | Architectural role |
@@ -162,6 +171,7 @@ After moves, run formatting, analyzer, affected tests, code generation checks, a
 ## Avoid
 
 - a universal core or utils folder containing domain-specific code
+- a reusable capability widget filed under the first screen or domain that happened to use it
 - business rules in Widgets, route callbacks, or repositories
 - one global state object for unrelated contexts
 - forced Domain and UseCase folders for a trivial app

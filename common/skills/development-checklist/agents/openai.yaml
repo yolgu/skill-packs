@@ -1,0 +1,3 @@
+interface:
+  display_name: "Development Checklist"
+  short_description: "Decision questions for judging whether code is good code"

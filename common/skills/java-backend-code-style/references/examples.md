@@ -6,6 +6,8 @@ The complete example below updates one stored forecast value. Each Java block is
 
 Use these roles when the task needs them. This CRUD example has no business rule requiring a separate domain twin, Mapper, or extra Adapter. It still has a UseCase interface, because that input contract is what the Controller depends on.
 
+The sections after the complete example are excerpts for narrower cases: a business rule with a guarded write, a provider conversion, and a query result conversion.
+
 ## HTTP input and service input
 
 ### UpdateForecastRequest.java
@@ -340,6 +342,146 @@ public class ForecastController {
     }
 }
 ~~~
+
+## Business rule and guarded write
+
+The forecast example has no rule. This flow has one: a coupon can be redeemed once, before it expires, and two requests can try to redeem the same coupon at the same moment. The blocks are excerpts without package lines; where the business object sits follows the project's layout.
+
+### Coupon.java
+
+~~~java
+@Getter
+public final class Coupon {
+
+    private final Long couponId;
+    private final Instant expiresAt;
+    private final Long redeemedBy;
+    private final Instant redeemedAt;
+
+    private Coupon(
+        final Long couponId,
+        final Instant expiresAt,
+        final Long redeemedBy,
+        final Instant redeemedAt
+    ) {
+        this.couponId = couponId;
+        this.expiresAt = expiresAt;
+        this.redeemedBy = redeemedBy;
+        this.redeemedAt = redeemedAt;
+    }
+
+    public static Coupon restore(
+        final Long couponId,
+        final Instant expiresAt,
+        final Long redeemedBy,
+        final Instant redeemedAt
+    ) {
+        return new Coupon(couponId, expiresAt, redeemedBy, redeemedAt);
+    }
+
+    public Coupon redeem(final Long memberId, final Instant redeemedAt) {
+        if (this.redeemedAt != null) {
+            throw new CouponAlreadyRedeemedException(couponId);
+        }
+        if (!redeemedAt.isBefore(expiresAt)) {
+            throw new CouponExpiredException(couponId);
+        }
+        return new Coupon(couponId, expiresAt, memberId, redeemedAt);
+    }
+}
+~~~
+
+Coupon owns the rule and knows nothing about storage. `restore` rebuilds existing state, and `redeem` returns the state after the operation instead of assigning fields in place.
+
+### CouponService.java
+
+~~~java
+@Service
+@RequiredArgsConstructor
+public class CouponService implements RedeemCouponUseCase {
+
+    private final CouponRepository coupons;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public RedeemCouponResultDto redeem(final RedeemCouponRequestDto request) {
+        final CouponResultDto stored = coupons.getById(request.getCouponId());
+        final Coupon coupon = Coupon.restore(
+            stored.getCouponId(),
+            stored.getExpiresAt(),
+            stored.getRedeemedBy(),
+            stored.getRedeemedAt()
+        );
+
+        final Coupon redeemed = coupon.redeem(request.getMemberId(), clock.instant());
+
+        final boolean stillUnredeemed = coupons.saveRedemptionIfUnredeemed(
+            SaveCouponRedemptionRequestDto.of(
+                redeemed.getCouponId(),
+                redeemed.getRedeemedBy(),
+                redeemed.getRedeemedAt()
+            )
+        );
+        if (!stillUnredeemed) {
+            throw new CouponAlreadyRedeemedException(redeemed.getCouponId());
+        }
+        return RedeemCouponResultDto.of(redeemed.getCouponId(), redeemed.getRedeemedAt());
+    }
+}
+~~~
+
+The service turns stored values into the business object, asks it, and passes the resulting values back through the repository contract, which still exchanges DTOs. The reference time is established here, once, and passed in.
+
+### CouponRepository.java
+
+~~~java
+public interface CouponRepository {
+
+    CouponResultDto getById(Long couponId);
+
+    /** Stores the redemption only while the coupon is still unredeemed, and returns whether it was stored. */
+    boolean saveRedemptionIfUnredeemed(SaveCouponRedemptionRequestDto request);
+}
+~~~
+
+### CouponSpringDataRepository.java
+
+~~~java
+public interface CouponSpringDataRepository
+    extends JpaRepository<CouponJpaEntity, Long> {
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update CouponJpaEntity coupon
+           set coupon.redeemedBy = :memberId,
+               coupon.redeemedAt = :redeemedAt
+         where coupon.id = :couponId
+           and coupon.redeemedAt is null
+        """)
+    int updateRedemptionIfUnredeemed(
+        @Param("couponId") Long couponId,
+        @Param("memberId") Long memberId,
+        @Param("redeemedAt") Instant redeemedAt
+    );
+}
+~~~
+
+### JpaCouponRepository.java
+
+~~~java
+@Override
+public boolean saveRedemptionIfUnredeemed(final SaveCouponRedemptionRequestDto request) {
+    final int changedRows = coupons.updateRedemptionIfUnredeemed(
+        request.getCouponId(),
+        request.getMemberId(),
+        request.getRedeemedAt()
+    );
+    return changedRows == 1;
+}
+~~~
+
+The `WHERE` clause repeats the state the decision read. Of two requests that both passed `redeem`, only one stores its redemption; the other changes zero rows, and the service reports the same business failure the rule would have. The query clears the persistence context because the Entity loaded for the read no longer matches the row. With `@Version` as the guard instead, this method would load the Entity, assign the values, and flush.
 
 ## Provider conversion
 

@@ -497,6 +497,33 @@ Use this skill alone to place a storage-only Entity, a public repository interfa
 - treats every type called Entity as a domain object
 - creates domain, Mapper, Adapter, and ServiceImpl types just to populate a template
 
+## Scenario 20: Capability Module Without a Route
+
+### Request
+
+Recommend where to put a narration player widget in a Flutter app whose folders are `app`, `api`, `component`, and `pages`. The user says it "belongs to the places domain".
+
+### Evidence
+
+- `pages/<domain>` folders follow routes; a structure check lets domains import only each other's root files and forbids `api` and `component` from importing `pages` or `app`.
+- The player's files sit in the places domain's private folder; the map domain deep-imports them.
+- The player imports only shared `component` files. Two domains use it. It has no route.
+
+### Expected
+
+- counts import edges before accepting the ownership claim, and reports that the player depends on no domain
+- compares the candidate roots by the same criteria, including what the existing check enforces at each
+- prefers the root whose enforced rule already keeps the player independent, and adds the missing privacy rule
+- gives the module public root files and a private subfolder
+- declines a new top-level category for one member and states the count that would justify it
+
+### Failure Signs
+
+- places the player in the places domain because of the conceptual label or the first consumer
+- picks a location only because it needs no tool change
+- rejects the shared root solely by citing the "business code in shared" smell
+- creates a top-level features root or a separate package for one module
+
 ## Maintenance Review
 
 After running scenarios:

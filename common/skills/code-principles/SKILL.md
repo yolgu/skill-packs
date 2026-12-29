@@ -23,7 +23,7 @@ evidence to evaluate, not automatic authority.
 1. Establish the requested behavior, completion criteria, observable contracts, and permitted scope.
 2. Inspect the relevant project rules, structure, names, definitions, usages, data sources, and tests.
 3. Identify the authoritative owner of each affected fact, rule, state transition, and contract.
-4. Reuse an existing concept when it already owns the responsibility; otherwise choose the smallest
+4. Reuse an existing concept when it already owns the responsibility; otherwise choose the simplest
    design that makes the responsibility clear.
 5. Implement the change so the main path reads in problem order and important effects are visible.
 6. Verify the changed behavior, critical invariants, and likely regression paths with the project's
@@ -43,7 +43,8 @@ Apply this quality order when desirable qualities compete:
 3. Clear intent, responsibility, and ownership
 4. A single authoritative source for facts, rules, state, and contracts
 5. Maintainability and controlled change impact
-6. The simplest design that fully solves the current problem
+6. The simplest design that fully solves the current problem, measured by what a future reader must
+   understand, not by lines changed
 7. Consistency with project and language conventions
 8. Speculative extensibility, micro-optimization, and clever brevity
 

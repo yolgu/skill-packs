@@ -10,6 +10,7 @@
 - [기존 상태관리 체계 존중](#기존-상태관리-체계-존중)
 - [상태 도구 선택](#상태-도구-선택)
 - [View와 ViewModel·Notifier](#view와-viewmodelnotifier)
+- [재사용 component의 상태 소유](#재사용-component의-상태-소유)
 - [비동기와 서버 상태](#비동기와-서버-상태)
 - [라우팅과 내비게이션](#라우팅과-내비게이션)
 - [폼과 편집 초안](#폼과-편집-초안)
@@ -124,13 +125,30 @@ lib/
 
 - View는 rendering, layout, animation, 단순한 표시 분기, 사용자 event 전달에 집중시킨다.
 - ViewModel·Notifier는 Repository 결과를 UI state로 변환하고 의미 있는 command를 제공하게 한다.
-- 하나의 작은 widget마다 ViewModel을 만들지 말고 사용자 중심 screen 또는 feature 흐름 단위로 둔다.
+- 하나의 작은 widget마다 ViewModel을 만들지 말고 사용자 중심 screen 또는 feature 흐름 단위로 둔다. 자족적인 재사용 component의 state owner는 [재사용 component의 상태 소유](#재사용-component의-상태-소유)를 따른다.
 - business invariant는 ViewModel이 아니라 Entity, Value Object 또는 Domain Service에 둔다.
 - Repository implementation과 raw HTTP call을 Notifier에 섞지 않는다.
 - public API는 최소한의 state와 command만 노출하고 mutable collection이나 internal controller를 노출하지 않는다.
 - state는 가능한 한 immutable하게 유지하고 서로 배타적인 상태를 명시적으로 표현한다.
 - ViewModel이 navigation 자체를 직접 수행할지, typed result를 View에 돌려줄지 기존 프로젝트의 boundary를 따르되 domain이 router를 알지 못하게 한다.
 - context-dependent UI concern은 Widget에, testable feature decision은 state owner에 둔다.
+
+## 재사용 component의 상태 소유
+
+여러 화면에 끼워 쓰는 자족적인 component(player, picker, panel 등)는 상태의 소유와 로직의 위치를 따로 판단한다. 소유를 정하는 질문은 "누가 그 상태를 필요로 하는가"다.
+
+- **소유는 가장 좁게 둔다.** 그 component만 필요로 하는 상태는 component의 `State`가 만들고 dispose한다. host는 값과 callback만 넘기고 state owner의 존재를 모르게 한다. host마다 생성·dispose·lifecycle 감시를 반복하면 한 곳의 누락이 leak이나 꺼지지 않는 재생으로 이어진다.
+- **로직은 `State` 밖으로 뺀다.** async work, platform resource, 배타적인 상태 전이가 섞이면 `State` 하나에 모두 넣지 않는다. `State`가 만들고 dispose하는 별도 state owner class로 옮겨 widget 없이 전이를 검증한다. 소유 범위를 넓히는 일(승격)과 로직을 분리하는 일은 서로 다른 결정이다.
+- 이런 state owner는 "작은 widget마다 ViewModel"에 해당하지 않는다. 기준은 widget의 크기가 아니라 독립된 async work, resource, 전이 계약이 있는가다.
+- **host의 신호는 값과 callback으로 먼저 표현한다.** `GlobalKey`로 child `State`의 method를 부르지 않는다. `build` 안에서 `GlobalKey`를 만들면 build마다 child `State`가 새로 만들어진다.
+- **밖에서 조종하는 controller는 실제 요구를 센 뒤에 정한다.** host가 명령하거나 관찰하는 항목을 코드에서 세어 본다. 이미 controller를 넘기는 사용처가 있어도 그것은 평가할 증거이지 유지할 이유가 아니다.
+  - 명령이 없거나 값으로 표현되면 controller를 노출하지 않는다.
+  - 일부 host만 조종하면 `TextField`처럼 선택 parameter로 받고, 없으면 안에서 만든다. 외부 제공과 내부 생성 두 경우의 교체와 dispose 책임을 명시한다.
+  - host가 전이 대부분을 직접 명령하는 저수준 widget이면 `video_player`처럼 host가 만들고 dispose한다.
+  - 내부 소유에서 선택 controller로 가는 변경은 기존 host를 깨지 않는 추가이고, 반대 방향은 모든 host를 바꾼다. 실제 요구가 없으면 내부 소유로 시작한다.
+- **내부 소유 상태는 widget의 tree 위치와 key에 묶인다.** host는 위치와 key를 안정적으로 유지한다. tree에서 빠졌다가 돌아와도 유지돼야 하는 상태는 더 넓은 owner로 승격한다.
+- 여러 host가 같은 lifecycle 처리(app pause, route 이탈)를 반복하고 있으면 component 안으로 옮긴다.
+- **크기는 host가 준 constraints에서 정한다.** 재사용 component가 window 전체 크기를 돌려주는 전역 helper나 `MediaQuery`의 화면 크기로 자기 너비를 정하면 화면 전체를 차지하는 자리에서만 맞는다. 받은 자리를 채우고(`Positioned`의 양쪽 고정, `double.infinity`, `LayoutBuilder`), safe area 같은 환경 값만 `MediaQuery`로 읽는다. 전역 helper가 실제로 무엇을 돌려주는지는 package source에서 확인한다.
 
 ## 비동기와 서버 상태
 
@@ -223,6 +241,8 @@ Flutter 생태계에는 하나의 cache library를 보편적 기본값으로 강
 - Provider override로 외부 응답과 clock·identifier 같은 nondeterministic dependency를 제어한다.
 - giant golden·snapshot으로 state behavior test를 대체하지 않는다. visual contract가 실제 요구일 때만 golden test를 사용한다.
 - integration test는 payment, login, critical creation flow처럼 실패 비용이 큰 여정에 집중한다.
+- platform view나 native player처럼 기기에서만 도는 resource는 좁은 계약 뒤의 얇은 adapter로 감싼다. 순서·timeout·재시도 규칙은 계약 앞쪽에 두어 손으로 쓴 fake와 fake time으로 검증하고, adapter 자체는 기기 확인 항목으로 남긴다. 기기에서 일부러 만들기 어려운 실패 경로일수록 이 방법이 유일한 검증 수단이 된다.
+- 안에서 state owner를 만드는 재사용 widget은 생성·dispose만 하는 얇은 public widget과 state owner를 받아 그리는 안쪽 widget으로 나눈다. test는 안쪽 widget에 fake를 끼운 state owner를 넘기고, test 전용 주입 parameter를 public API에 내지 않는다.
 
 ## 접근성
 
@@ -279,6 +299,10 @@ Flutter 생태계에는 하나의 cache library를 보편적 기본값으로 강
 | 여러 loading·error boolean | impossible state combination | `AsyncValue` 또는 sealed state로 전환 |
 | controller·subscription 미해제 | memory leak, disposal 이후 callback | owner와 dispose·cancel을 명시 |
 | 단순 toggle도 Riverpod으로 승격 | ceremony, 생명주기 확대 | `StatefulWidget` local state로 축소 |
+| `build`에서 `GlobalKey` 생성, key로 child `State` method 호출 | build마다 child `State` 재생성, 숨은 결합 | key를 없애거나 `State` field로 고정하고 값·callback으로 전달 |
+| 재사용 widget의 state owner를 host마다 생성·dispose | dispose 누락, lifecycle code 중복 | host가 실제로 조종하지 않으면 widget 내부 소유로 축소 |
+| `State` 하나에 async·resource·표시 로직 혼재 | 순서 race, widget 없이는 검증 불가 | 소유는 유지하고 로직을 별도 state owner class로 분리 |
+| 재사용 widget이 window 크기 helper로 자기 너비를 정함 | 좁은 칸·나뉜 화면에서 overflow, host 배치와 숨은 결합 | host가 준 constraints를 채우고 환경 값만 `MediaQuery`로 읽음 |
 | 모든 feature에 ViewModel·UseCase·Repository interface | empty layer와 indirection | 실제 rule·orchestration·boundary가 있는 계층만 유지 |
 | route `extra`에 복원 필수 값 저장 | deep link·process restore 실패 | path·query·Repository에서 복구 |
 | raw `dynamic`·cast가 UI까지 전파 | runtime contract failure | DTO parser에서 typed model로 변환 |
@@ -304,6 +328,8 @@ Flutter 생태계에는 하나의 cache library를 보편적 기본값으로 강
 
 - [Flutter: Guide to App Architecture](https://docs.flutter.dev/app-architecture/guide)
 - [Flutter: Command Pattern](https://docs.flutter.dev/app-architecture/design-patterns/command)
+- [Flutter: Differentiate Between Ephemeral State and App State](https://docs.flutter.dev/data-and-backend/state-mgmt/ephemeral-vs-app)
+- [Flutter API: TextField.controller](https://api.flutter.dev/flutter/material/TextField/controller.html)
 - [Riverpod: Providers](https://riverpod.dev/docs/concepts2/providers)
 - [go_router package](https://pub.dev/packages/go_router)
 - [go_router_builder package](https://pub.dev/packages/go_router_builder)
