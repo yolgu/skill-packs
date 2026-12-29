@@ -107,19 +107,20 @@ Treat a repository as a persistence boundary for lookup and storage. Its contrac
 
 Separate a `...QueryRepository` when a complex query's result and reason to change materially differ from the repository's ordinary lookup and storage. Do not create both a formal Command Repository and Query Repository for a simple domain.
 
-### Choose the simplest suitable query tool
+### Query through entities, and use native SQL only when they cannot
 
 **MUST**
 
-Choose the simplest clear tool for the query purpose.
+Write every query against entities, with the simplest tool that states it clearly.
 
 | Purpose | Default choice |
 |---|---|
-| Single lookup by identifier, save or delete, short fixed conditions | Spring Data JPA |
-| Optional search criteria, dynamic filters, sorting and pagination, nearby joins | QueryDSL JPA with `JPAQueryFactory` |
-| Many-table joins, UNION, complex aggregation, database functions, reports, database-specific expressions | QueryDSL SQL, JPASQLQuery, or managed Native SQL |
+| Single lookup by identifier, save or delete, short fixed conditions | Spring Data JPA: a derived method, or JPQL in `@Query` |
+| Optional search criteria, dynamic filters, sorting and pagination, joins and aggregation | QueryDSL JPA with `JPAQueryFactory` |
 
-Determine in order whether QueryDSL JPA is clear and efficient, whether QueryDSL SQL offers useful type safety, and whether Native SQL is the more direct contract. Do not treat Native SQL itself as a failure.
+Native SQL, which includes QueryDSL SQL and `JPASQLQuery`, is for two cases: JPQL and QueryDSL JPA have no syntax for what the query must do, or the entity query returns or stores a different result on the supported database. A long statement or many joins is not one of them. An entity query names attributes, so a renamed column is fixed once in the mapping and a removed attribute fails at compile time or at startup; a native statement carries table and column names as text that only running it checks.
+
+Record each native query with its reason, in the list the project keeps for them or, when it keeps none, in a comment on the query, so that a reader can tell why the entity query was not used.
 
 ### Prefer composition for QueryDSL repositories
 
@@ -195,13 +196,11 @@ Use stable ordering and a tie-breaking identifier for pagination. Map client-pro
 
 ## SQL
 
-### Keep complex SQL near its owning business code
+### Keep native SQL in the repository implementation that runs it
 
-**SHOULD**
+**MUST**
 
-When the project uses business modules, keep complex SQL near the owning code. Use business-purpose filenames such as `find-authorized-members-for-export.sql` and `summarize-daily-coupon-redemptions.sql`; do not use `query1.sql`, `common.sql`, or `temp.sql`.
-
-Place complex joins, aggregations, CTEs, UNIONs, database-specific functions, compatibility behavior, or performance-tuning history in a separate file when they need to be read and verified as an independent contract. A short fixed native query may remain in Java code when the project manages that convention consistently.
+Write a native statement in the repository implementation that runs it, as a text block where the Java version has them, beside the code that binds its parameters and maps its rows. Do not load a query from a separate `.sql` resource: read apart from its parameters and row mapping it drifts from them, and a search for the query's callers ends at a file name. Schema and data-migration scripts are files by nature; this rule is about the queries the application runs.
 
 ### Make SQL inputs and results explicit
 
@@ -221,7 +220,7 @@ Place complex joins, aggregations, CTEs, UNIONs, database-specific functions, co
 
 **MUST**
 
-Make the owning business area, purpose, read and write tables, result-row meaning, database-specific syntax, time-zone and period boundaries, deduplication, null handling, actual compatibility rationale, when applicable, and related tests traceable for complex or database-specific SQL. Do not copy a verbose comment template into every file; document only information that code and tests do not reveal.
+Make the owning business area, purpose, read and write tables, result-row meaning, database-specific syntax, time-zone and period boundaries, deduplication, null handling, actual compatibility rationale, when applicable, and related tests traceable for complex or database-specific SQL. Do not copy a verbose comment template onto every query; document only information that code and tests do not reveal.
 
 For write SQL, make the owned tables, allowed states, expected row count, re-execution safety, follow-up behavior, and persistence-context handling explicit.
 
