@@ -439,6 +439,7 @@ review cost and regression risk.
 **Decision test.** Is each changed line necessary for the requested behavior, a directly related
 quality improvement, or evidence that proves the change?
 
+- Scope limits which problems you fix, not how well you fix the one in scope.
 - Permit adjacent refactoring that is necessary to make the requested change clear and safe.
 - Keep repository-wide cleanup and broad structural changes separate.
 - Characterize unclear existing behavior before restructuring it.
@@ -513,7 +514,8 @@ When design qualities compete, prioritize:
 3. Clear responsibility and ownership
 4. One authoritative source of knowledge
 5. Maintainability and controlled change impact
-6. The simplest design that satisfies the current need
+6. The simplest design that satisfies the current need, measured by what a future reader must
+   understand, not by lines changed
 7. Consistency with established language and project conventions
 8. Speculative extensibility or clever brevity
 
