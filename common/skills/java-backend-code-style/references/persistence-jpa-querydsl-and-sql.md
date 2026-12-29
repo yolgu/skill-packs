@@ -94,7 +94,7 @@ Implement JPA Entity equality explicitly only for a real need such as use as a S
 
 **MUST**
 
-Treat an Aggregate Repository as a persistence boundary for lookup and storage. It must not perform:
+Treat a repository as a persistence boundary for lookup and storage. Its contract stays the [DTOs and standard values](#keep-the-public-repository-contract-independent-of-jpa) defined above, also when the stored data backs a business object. It must not perform:
 
 - Role or authorization composition
 - State-transition, approval, discount, or refund decisions
@@ -106,7 +106,7 @@ Treat an Aggregate Repository as a persistence boundary for lookup and storage. 
 
 **SHOULD**
 
-Separate a `...QueryRepository` when a complex query's result and reason to change materially differ from Aggregate persistence. Do not create both a formal Command Repository and Query Repository for a simple domain.
+Separate a `...QueryRepository` when a complex query's result and reason to change materially differ from the repository's ordinary lookup and storage. Do not create both a formal Command Repository and Query Repository for a simple domain.
 
 ### Choose the simplest suitable query tool
 
@@ -116,7 +116,7 @@ Choose the simplest clear tool for the query purpose.
 
 | Purpose | Default choice |
 |---|---|
-| Single lookup by identifier, Aggregate save or delete, short fixed conditions | Spring Data JPA |
+| Single lookup by identifier, save or delete, short fixed conditions | Spring Data JPA |
 | Optional search criteria, dynamic filters, sorting and pagination, nearby joins | QueryDSL JPA with `JPAQueryFactory` |
 | Many-table joins, UNION, complex aggregation, database functions, reports, database-specific expressions | QueryDSL SQL, JPASQLQuery, or managed Native SQL |
 
@@ -128,11 +128,25 @@ Determine in order whether QueryDSL JPA is clear and efficient, whether QueryDSL
 
 Do not require every QueryDSL implementation to extend `QuerydslRepositorySupport`. Use composition with `JPAQueryFactory` by default when the project has no different established standard.
 
+### Guard concurrent changes to a row in the write itself
+
+**MUST**
+
+When two requests can change the same row and the write depends on values that were read, make the comparison part of the write. Reading, comparing in Java, and then writing unconditionally lets both requests pass the comparison.
+
+| Guard | Use when | A conflict shows as |
+|---|---|---|
+| `@Version` on the JPA Entity | Any concurrent change to the row must conflict, and the row is changed by loading the Entity and assigning values | An optimistic-locking failure at flush |
+| Conditional UPDATE whose `WHERE` repeats the state the decision read | The decision depends on particular columns, such as "still unredeemed" or "amount unchanged", or the table cannot take a version column | Zero affected rows |
+| Row lock (`PESSIMISTIC_WRITE`) | The decision needs several statements to stay consistent, and the lock is short and never held across an external call | Waiting, then a lock timeout |
+
+Use one guard for one piece of state. Give the conflict a business meaning in the service: the same request arriving twice, a lost race that must fail, or a retry. For a conditional UPDATE, the repository contract returns whether the row changed. For `@Version`, flush inside the repository implementation when the conflict must surface inside the use case rather than at commit. A conditional UPDATE is a direct UPDATE, so the rule below still applies to it. [Examples](examples.md#business-rule-and-guarded-write) shows a conditional UPDATE.
+
 ### Make bulk update behavior and bypassed rules explicit
 
 **MUST**
 
-Direct QueryDSL/JPQL UPDATE and native DML do not synchronize already-managed Entity state automatically. JPQL bulk updates also bypass automatic optimistic version checks. Business decisions must already have been made before persistence. Use them only for an explicit reason such as large-scale operations, Batch, migration, or existing-SQL compatibility. Track the following in code and tests:
+Direct QueryDSL/JPQL UPDATE and native DML do not synchronize already-managed Entity state automatically. JPQL bulk updates also bypass automatic optimistic version checks. Business decisions must already have been made before persistence. Use them only for an explicit reason such as large-scale operations, Batch, migration, existing-SQL compatibility, or the conditional single-row guard above. Track the following in code and tests:
 
 - Bypassed Domain rules and allowed states
 - Transaction scope

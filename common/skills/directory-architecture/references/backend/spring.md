@@ -64,7 +64,7 @@ Use controller, service, repository, and external when those are the project's r
 │   ├── model/             # provider-independent contract data
 │   └── <provider>/
 │       └── model/         # provider wire data
-├── domain/                # actual business objects and rules, when needed
+├── domain/                # only where the project's conventions open it; see below
 ├── scheduler/
 ├── batch/
 └── config/
@@ -73,6 +73,8 @@ Use controller, service, repository, and external when those are the project's r
 The repository example has a public interface and one JPA implementation. Add the Spring Data interface only when Spring Data supplies actual database access. This does not require another Adapter, Mapper, or forwarding Service.
 
 Each directory owns the role named by the tree. Create only roles used by the capability. A simple CRUD capability need not have a duplicate domain object for each JPA mapping. Preserve explicitly required package documentation without filling empty roles with unused code.
+
+A `domain/` package has to be public for the service to use it, so the language stops no controller, repository contract, persistence model, or other capability from importing its types. Prefer rule objects that are package-private in `service/`, where the compiler keeps them behind the service, and put values that several roles must carry (enums, codes, value types) at the capability root. Open `domain/` only where the project's conventions call for it. Without such a convention, raise it as a decision instead of opening it while implementing. Where a `domain/` package exists, only the capability's `service` imports it, and a check enforces that edge.
 
 The allowed source edges are:
 
@@ -108,9 +110,9 @@ The package name service does not establish whether code is Application or Domai
 
 ## Keep the Domain Inward
 
-Keep pure business types under the domain owner and ORM records under the persistence implementation. Service contracts use their own models and repository public models; they do not expose JPA mappings, QueryDSL Q-types, or provider SDK types.
+Keep pure business types with their domain owner. That is the `domain` package or, in a capability without one, the service package for rule objects and the capability root for values that several roles carry. Keep ORM records under the persistence implementation. Service contracts use their own models and repository public models; they do not expose JPA mappings, QueryDSL Q-types, or provider SDK types.
 
-Domain packages do not import Spring MVC, Jakarta Persistence, database clients, provider implementations, or composition. Business rules belong with domain objects, while a storage-only capability can use its service and repository contracts without manufacturing domain types.
+Business types, wherever they sit, do not import Spring MVC, Jakarta Persistence, database clients, provider implementations, or composition. Business rules belong with domain objects, while a storage-only capability can use its service and repository contracts without manufacturing domain types.
 
 Preserve the transaction boundary and domain behavior while moving packages. A directory move does not authorize a different commit boundary or distributed consistency model.
 
@@ -183,7 +185,8 @@ Use application-module tests to verify one module and the dependencies it intent
 
 When ArchUnit is already present or a focused architecture test is warranted, encode stable invariants such as:
 
-- domain packages must not depend on Spring MVC or persistence packages
+- business types must not depend on Spring MVC or persistence packages; select them by the `domain` package, or by a naming rule or marker when they sit beside their service
+- a `domain` package is imported only by its own capability's `service`
 - presentation may call application but not infrastructure implementations
 - modules may access another module only through public packages
 - the intended module graph is acyclic
