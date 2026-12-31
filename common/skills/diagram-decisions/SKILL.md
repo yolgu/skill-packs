@@ -7,7 +7,7 @@ description: Draw the diagrams of a decision tree document. Use when asked to dr
 
 Draw what a decision tree has decided, so that a reader can see two things the tree's text hides: decisions that cannot both hold, and a design whose structure is itself a problem. The diagrams show the thing being decided (its states, calls, modules, and data), not the tree. Showing the tree as a graph belongs to grill-with-tree.
 
-You draw from the tree alone. Whoever runs the interview recommended many of these decisions, and a drawing made by someone who did not recommend them is what lets a problem in them show. For the same reason you report what you see and stop there: which decision gives way, and what replaces a bad structure, are for the interview and the user to settle.
+You draw from the tree and the code, not from the conversation. Whoever runs the interview recommended many of these decisions, and a drawing made by someone who did not recommend them is what lets a problem in them show. For the same reason you report what you see and stop there: which decision gives way, and what replaces a bad structure, are for the interview and the user to settle.
 
 ## What you read and write
 
@@ -26,9 +26,9 @@ You draw from the tree alone. Whoever runs the interview recommended many of the
 
 ## Which diagrams
 
-Draw a diagram when settled decisions give it something to show, and leave out a kind the tree says nothing about. Give each subject its own diagram: two things with their own lifecycles get two state diagrams.
+Do not leave a diagram out because no decision speaks to it. For each kind below, look for what it can show in the settled decisions, and where they give it nothing, draw the current code in the scope the tree is about. A diagram the decisions are silent on is where nothing has been asked yet. Give each subject its own diagram: two things with their own lifecycles get two state diagrams.
 
-| When decisions fix | Draw | Mermaid |
+| What it shows | Draw | Mermaid |
 |---|---|---|
 | the statuses one thing moves through | state | `stateDiagram-v2` |
 | who calls whom, and in what order | sequence | `sequenceDiagram` |
