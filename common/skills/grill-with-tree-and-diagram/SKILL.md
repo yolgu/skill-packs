@@ -12,7 +12,7 @@ Load both skills the way the harness loads skills. Invoking this skill is the us
 
 A drawing agent keeps the diagrams document, and you only read it. The document is worth reading because someone who did not recommend the decisions drew it, so do not draw it or correct it yourself.
 
-- The agent's whole task is the tree file's path and the instruction to load diagram-decisions and bring that tree's diagrams up to date. Leave the conversation out of the task: it draws from the tree alone.
+- The agent's whole task is the tree file's path and the instruction to load diagram-decisions and bring that tree's diagrams up to date. Leave the conversation out of the task: it draws from the tree and the code.
 - Invoking this skill is the user's request for this agent. grill-with-tree otherwise spawns an agent during an interview only when the user asks.
 - Use one agent for the whole interview and send it each new request. Start another only when the earlier one cannot be reached; it picks up from the tree and the existing document.
 - Do not call it while it is still drawing, because two writers on one document overwrite each other. When it finishes and answers were recorded in the meantime, call it once. It reads the whole tree every time, so once is enough.
